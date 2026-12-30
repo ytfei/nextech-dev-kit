@@ -13,7 +13,7 @@
 最需要优先处理的不是继续增加抽象条款，而是：
 
 1. **修正规范与真实技术栈的错位**：旧规范包含较多 Java/Spring、Node 24、NestJS/Express/Fastify、Redux Toolkit 内容；真实主线是 Python 3.11 基线 + FastAPI/SQLAlchemy 2/Alembic/Celery、Next.js + Ant Design、Astro static + Tailwind v4、Cloudflare Worker/Pages 与飞书 FaaS。
-2. **消除悬空引用和过度强制口径**：`06` 与 Python skill 引用了不存在的 `pg-migration-review` skill；HTTP 200 统一包装体、Python 3.12+/uv 等要求需要标明适用范围和存量例外。
+2. **消除悬空引用和过度强制口径**：`06` 与 Python skill 曾引用一个 Git 源中不存在的数据库迁移评审 skill；HTTP 200 统一包装体、Python 3.12+/uv 等要求需要标明适用范围和存量例外。
 3. **把已验证实践模板化**：`nda-reviewer` / `nda-lingdt` / `news-director-agent-v2` 的 PR CI、`law-auto-gen` 的迁移+测试+镜像串联、`law-repay-collection` 的 Compose/GHCR/回滚、`law-official-site` 的 Cloudflare Pages、`news-agent-promptfoo` 的评测 gate，都可脱敏提炼为团队模板。
 4. **补齐提交前与 PR 自动化**：自有项目基本没有 pre-commit、PR/Issue 模板、CODEOWNERS、Dependabot/Renovate、密钥扫描；CI 覆盖率在项目间差异很大。
 5. **单独处理已发现的安全风险**：`law-court-bot` 跟踪文件中存在硬编码登录凭据 fallback；`law-repay-collection` 存在默认弱管理员口令且缺少环境变量覆盖；`law-doc-process` 样本中存在短期签名 URL。这些属于安全应急，不在本规范评估中搬运秘密值或直接修改业务仓库。
@@ -68,7 +68,7 @@
 | 依赖管理与供应链 | Python 项目用 uv/PEP 735 或 pyproject；CI 用 `uv sync --frozen`；JS 项目用 pnpm frozen；无 Dependabot/pip-audit/pnpm audit 证据（A/C） | `03`、Python skill | 部分覆盖 | Python 3.11/3.12 与 uv 强制性表述冲突；缺依赖更新、漏洞扫描、Actions 固定和最小权限基线 | P0 修正 uv/版本口径；P1 增加 Dependabot、audit、lockfile 和 Actions 权限模板 | P0/P1 | Python skill、`engineering/dependency-security.md` |
 | 密钥扫描与秘密管理 | `.env`/`.dev.vars` 普遍 gitignore；Wrangler secret、服务器 env_file、chmod 600 有实践；但 law-court-bot 存在硬编码凭据 fallback，law-repay 有默认弱口令，law-doc-process 有短期签名 URL（A/B） | `05` §2、`resources/README.md` | 部分覆盖/有风险 | 缺少 gitleaks、push protection、`.env.example` 占位审查、泄露应急流程和弱口令启动校验 | 立即把凭据应急列为独立任务；后续补密钥扫描、secret 模板、泄露处置 runbook | P0 风险/P1 工具 | `engineering/secret-management.md` |
 | 本地开发环境 | law-auto-gen/law-repay 有 Makefile、compose、`.env.example`；nda 系有 `.python-version`/`.nvmrc`/scripts；其他项目分散（A/B） | 无专门规范 | 缺失 | 新机器初始化、SQLite 轻量模式与 PG/Redis 完整模式未分层 | 新增本地开发规范与 Makefile/compose/env 模板，提炼 `infra/dev/migrate/test/lint/smoke/clean` | P2 | `engineering/local-development.md` |
-| 数据库迁移 | law-auto-gen CI 跑 `alembic upgrade head`；law-repay 生产用一次性 migrate 服务；规范有 PG DDL 红线；多处迁移未设置 `lock_timeout`（A/B） | `02` §3、`06` §2 | 存在冲突/部分覆盖 | `06`/Python skill 引用不存在的 `pg-migration-review`；SQLite/PG 双轨未说明；downgrade/备份演练不足 | P0 内联迁移检查清单并补 SQLite 边界；P1 新增 Alembic 迁移 runbook 和 CI 模板 | P0/P1 | `02`、`06`、`engineering/database-migrations.md` |
+| 数据库迁移 | law-auto-gen CI 跑 `alembic upgrade head`；law-repay 生产用一次性 migrate 服务；规范有 PG DDL 红线；多处迁移未设置 `lock_timeout`（A/B） | `02` §3、`06` §3 | 存在冲突/部分覆盖 | `06`/Python skill 曾引用不存在的迁移评审技能；SQLite/PG 双轨未说明；downgrade/备份演练不足 | P0 内联迁移检查清单并补 SQLite 边界；P1 新增 Alembic 迁移 runbook 和 CI 模板 | P0/P1 | `02`、`06`、`engineering/database-migrations.md` |
 | 容器构建与制品 | law-repay/law-auto-gen 使用 QEMU/buildx、amd64+arm64、GHCR、short-sha/latest、GHA cache；court 扩展有 ZIP/SHA-256（A） | `06` 发布原则 | 部分覆盖 | 模板只存在于业务仓库；PR 不应推镜像；制品签名/保留策略未统一 | 提炼 GHCR workflow、Dockerfile 基线、扩展/插件制品校验模板 | P1/P2 | CI 与发布 runbook |
 | 部署、健康检查与回滚 | law-repay `deploy.sh` 检查 `.env`、GHCR、compose up、`/api/health`，支持 `IMAGE_TAG=<tag>`；law-official 部署 Pages；FaaS 手动上传（A/B） | `06` §3–4 | 部分覆盖 | 规范假设多副本/React 静态资源，真实多为单机 Compose、Pages/Worker、FaaS 手动发布 | 重写为三类发布形态和回滚决策树，保留扩展-收缩原则 | P0 | `06` 修订 |
 | 备份与恢复演练 | law-repay 部署文档有 pg_dump/cron 设计和回滚说明；未发现恢复演练证据（B/C） | `06` §4 | 部分覆盖 | 备份是否真实存在、是否可恢复、保留周期和异地策略待核实 | 发布 runbook 增加备份、恢复演练和“未演练”标注；生产发布前检查 | P1 | `engineering/release-rollback-runbook.md` |
@@ -167,7 +167,7 @@
 1. **技术栈错位**：`03-fullstack-conventions.md` 的 Java/Spring、Node 24/NestJS/Express/Fastify、Vite + Redux Toolkit 与 NexTech 当前主栈不一致。处理：改写为真实栈，旧内容移到文末“外部/非当前主栈参考”。
 2. **Python 版本和 uv 强制过度**：Python skill 写 3.12+、强制 uv；实际多个项目为 `requires-python >=3.11`，且部分项目没有 Ruff 配置。处理：以项目配置为最高依据，团队基线 3.11，新项目可 3.12；uv 对新项目和已采用项目默认，存量迁移需单独确认。
 3. **HTTP 200 统一包装体适用范围不清**：真实 FastAPI 项目多为 REST 风格。处理：限定到明确采用统一响应协议的产品/网关/API 版本，存量纯 REST 不做破坏性改造。
-4. **悬空 `pg-migration-review` 引用**：该 skill 在 Git 源和团队共享 skill 中不存在。处理：批次 2 内联最小迁移检查清单，不引用未来文件。
+4. **悬空迁移评审技能引用**：旧规范引用了一个 Git 源和团队共享 skill 中均不存在的迁移评审技能名称。处理：批次 2 内联最小迁移检查清单，不引用未来文件。
 5. **SQLite/PostgreSQL 双轨未说明**：PG 专有 identity、部分唯一索引、`CONCURRENTLY`、`lock_timeout` 不能直接套到 SQLite 小工具。处理：在 `02` 中增加适用范围和方言策略。
 
 ### P1：可执行工程机制缺口
