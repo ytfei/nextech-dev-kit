@@ -5,6 +5,7 @@
 > 证据口径：A=当前仓库文件可直接核验；B=OpenViking 历史记录；C=推断或待核实。
 > 适用范围：NexTech 自有项目；第三方 clone（如 langfuse、opencode、llama_index、openclaw）仅作外部参考，不计入团队既有实践矩阵。
 > 保密要求：本报告不记录密钥、Token、真实口令、Cookie、HAR、临时签名 URL 或客户数据；涉及安全事件只写风险类型、项目与文件位置。
+> 效力说明：本报告是评估参考，不替代 `resources/shared-engineering/` 中的现行规范；如报告摘要与规范正文后续修订不一致，以规范正文和项目级 `AGENTS.md`/可执行配置为准。
 
 ## 1. 执行摘要
 
@@ -34,6 +35,8 @@
 | `law-court-bot` | Python + Rust 本地工具、SQLite、systemd/Tunnel | pytest 标记、Rust 测试、部署/安全加固历史、硬编码凭据风险位置 | A/B |
 | `address-normalize-faas` / `corp-info-faas` | 飞书 FaaS + Cloudflare Worker | Vitest、Wrangler secret、生产域名冒烟、法律页/隐私页、无 GitHub Actions | A/B |
 | `boss-zhipin-skill` | pnpm monorepo + WXT/React 扩展 | 构建脚本、HAR/敏感文件 gitignore、首次提交前脱敏检查；无 lint/test/CI | B/C |
+
+表中的项目名为逻辑项目名；部分项目在本机位于 monorepo 或子目录（例如 FaaS 项目位于 `basetable_test_plugin/` 下、独立 Worker 可能位于官网项目子目录），引用具体文件时以实际仓库相对路径为准。
 
 ### 2.2 证据规则
 
@@ -70,9 +73,9 @@
 | 本地开发环境 | law-auto-gen/law-repay 有 Makefile、compose、`.env.example`；nda 系有 `.python-version`/`.nvmrc`/scripts；其他项目分散（A/B） | 无专门规范 | 缺失 | 新机器初始化、SQLite 轻量模式与 PG/Redis 完整模式未分层 | 新增本地开发规范与 Makefile/compose/env 模板，提炼 `infra/dev/migrate/test/lint/smoke/clean` | P2 | `engineering/local-development.md` |
 | 数据库迁移 | law-auto-gen CI 跑 `alembic upgrade head`；law-repay 生产用一次性 migrate 服务；规范有 PG DDL 红线；多处迁移未设置 `lock_timeout`（A/B） | `02` §3、`06` §3 | 存在冲突/部分覆盖 | `06`/Python skill 曾引用不存在的迁移评审技能；SQLite/PG 双轨未说明；downgrade/备份演练不足 | P0 内联迁移检查清单并补 SQLite 边界；P1 新增 Alembic 迁移 runbook 和 CI 模板 | P0/P1 | `02`、`06`、`engineering/database-migrations.md` |
 | 容器构建与制品 | law-repay/law-auto-gen 使用 QEMU/buildx、amd64+arm64、GHCR、short-sha/latest、GHA cache；court 扩展有 ZIP/SHA-256（A） | `06` 发布原则 | 部分覆盖 | 模板只存在于业务仓库；PR 不应推镜像；制品签名/保留策略未统一 | 提炼 GHCR workflow、Dockerfile 基线、扩展/插件制品校验模板 | P1/P2 | CI 与发布 runbook |
-| 部署、健康检查与回滚 | law-repay `deploy.sh` 检查 `.env`、GHCR、compose up、`/api/health`，支持 `IMAGE_TAG=<tag>`；law-official 部署 Pages；FaaS 手动上传（A/B） | `06` §3–4 | 部分覆盖 | 规范假设多副本/React 静态资源，真实多为单机 Compose、Pages/Worker、FaaS 手动发布 | 重写为三类发布形态和回滚决策树，保留扩展-收缩原则 | P0 | `06` 修订 |
-| 备份与恢复演练 | law-repay 部署文档有 pg_dump/cron 设计和回滚说明；未发现恢复演练证据（B/C） | `06` §4 | 部分覆盖 | 备份是否真实存在、是否可恢复、保留周期和异地策略待核实 | 发布 runbook 增加备份、恢复演练和“未演练”标注；生产发布前检查 | P1 | `engineering/release-rollback-runbook.md` |
-| 观测、日志与验收 | 规范要求 JSON 日志、requestId、脱敏；law 项目有健康检查、部署后 smoke、验收手册；结构化程度不一（A/B） | `05` §3、`06` | 部分覆盖 | 日志规范缺工具配置；发布后冒烟和业务结果验收未形成统一清单 | 后续补健康检查、smoke、错误日志/业务指标核对清单 | P1/P2 | 发布 runbook |
+| 部署、健康检查与回滚 | law-repay `deploy.sh` 检查 `.env`、GHCR、compose up、`/api/health`，支持 `IMAGE_TAG=<tag>`；law-official 部署 Pages；FaaS 手动上传（A/B） | `06` §5–6 | 部分覆盖 | 旧规范假设多副本/React 静态资源，真实多为单机 Compose、Pages/Worker、FaaS 手动发布 | 重写为三类发布形态和回滚决策树，保留扩展-收缩原则 | P0 | `06` 修订 |
+| 备份与恢复演练 | law-repay 部署文档有 pg_dump/cron 设计和回滚说明；未发现恢复演练证据（B/C） | `06` §6 | 部分覆盖 | 备份是否真实存在、是否可恢复、保留周期和异地策略待核实 | 发布 runbook 增加备份、恢复演练和“未演练”标注；生产发布前检查 | P1 | `engineering/release-rollback-runbook.md` |
+| 观测、日志与验收 | 规范要求 JSON 日志、requestId、脱敏；law 项目有健康检查、部署后 smoke、验收手册；结构化程度不一（A/B） | `05` §3、`06` §5–7 | 部分覆盖 | 日志规范缺工具配置；发布后冒烟和业务结果验收未形成统一清单 | 后续补健康检查、smoke、错误日志/业务指标核对清单 | P1/P2 | 发布 runbook |
 
 ## 5. 可提炼的内部实践
 
