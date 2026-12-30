@@ -1,6 +1,11 @@
 # PostgreSQL 18 数据库设计红线
 
-## 1. 主键、逻辑删除与通用审计字段（每表必选）
+## 0. 适用范围与 SQLite 边界
+- 本文的 identity 主键、`TIMESTAMPTZ`、部分唯一索引、`CREATE INDEX CONCURRENTLY`、`NOT VALID`/`VALIDATE CONSTRAINT`、`lock_timeout` 等条款适用于 PostgreSQL 18 生产/开发库。
+- SQLite(WAL) 轻量项目仍应遵循参数化查询、金额精度、命名、审计字段和逻辑删除意图，但不强制使用 PostgreSQL 专有语法。
+- 使用 Alembic 同时支持 SQLite 与 PostgreSQL 时，PostgreSQL 专有 DDL 必须按方言分支执行，或仅放在 PostgreSQL 迁移路径中；不得让 SQLite 测试/本地库执行不兼容语法后才在生产暴露问题。
+
+## 1. 主键、逻辑删除与通用审计字段（PostgreSQL 每表必选）
 所有业务表必须包含以下标准列：
 
 ```sql

@@ -1,8 +1,10 @@
 # 统一 API 契约与命名规范
 
-## 1. HTTP 与统一响应体（强制）
-- 所有业务接口统一返回 **HTTP 200**，由响应体 `code` 字段区分成功与业务异常（仅网关鉴权失败 401、路由不存在 404、网关超时 504 允许非 200）。
-- 标准返回体结构（JSON 字段统一小驼峰 `camelCase`）：
+## 1. HTTP 与统一响应体（按产品协议适用）
+- **适用范围**：明确采用统一业务响应协议的 NexTech 产品、网关和新建 API 版本，统一返回 **HTTP 200**，由响应体 `code` 字段区分成功与业务异常（仅网关鉴权失败 401、路由不存在 404、网关超时 504 允许非 200）。
+- **存量例外**：既有纯 REST 服务（含部分 FastAPI 项目）可继续使用标准 HTTP 状态码与资源响应体，不做破坏性改造；同一服务或同一 API 版本内必须保持一致，禁止逐接口混用两种协议。
+- 无论是否使用统一包装体，requestId、错误码语义、OpenAPI 文档和禁止透出内部异常细节的要求仍然适用。
+- 统一响应体结构（采用该协议时，JSON 字段统一小驼峰 `camelCase`）：
 
 ```json
 {
@@ -37,7 +39,7 @@
 - 写接口（POST/PUT/DELETE）涉及资金、状态流转或跨服务调用时，必须支持幂等键（`Idempotency-Key` 或业务唯一单号）。
 
 ## 4. 命名红线
-- 数据库表名、字段名、Python 变量/函数：`snake_case`。
-- Java 类名、TS 接口/类型、React 组件：`PascalCase`。
-- JSON 字段、Java/TS 变量与方法：`camelCase`。
+- 数据库表名、字段名、Python 变量/函数/模块：`snake_case`。
+- TypeScript 接口/类型、React 组件：`PascalCase`。
+- JSON 字段、TypeScript 变量与方法：`camelCase`；若既有 Python API 已固定 `snake_case` JSON 契约，以该 API 的 OpenAPI/前端生成类型为准，不做无迁移兼容方案的重命名。
 - 环境变量与常量：`UPPER_SNAKE_CASE`。
