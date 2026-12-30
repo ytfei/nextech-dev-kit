@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+
+# 依赖与构建产物（本仓库当前无包管理，预留）
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+.venv/
+
+# 本地环境与密钥
+.env
+.env.*
+!.env.example
+*.local
+
+# 编辑器/日志
+*.log
+.idea/
