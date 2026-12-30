@@ -16,6 +16,8 @@
 ## Agents（自定义子代理）
 
 - 定义放在仓库 `agents/<name>.md`（入口文件名即 agent ID），模板等附属文件放 `agents/templates/`（非 `.md` 不会被当成 agent）。
+- 现有 agent 分工：`use-story-analyst` 从访谈、行业资料、开发用例和系统事实提炼**用户故事/故事地图**，默认产出 Markdown + 自包含 HTML，解决“团队是否理解同一批客户与场景”；`case-analyst` 产出**可测试用例说明 HTML**，解决“系统与参与者如何交互、异常流和验收点是什么”。典型链路：`use-story-analyst` 形成业务共识 → `prd-workflow` 写 PRD → `case-analyst` 补系统用例。
+- 用户故事模板：`agents/templates/user-story-template.md`（权威可评审 Markdown 结构）与 `agents/templates/user-story-template.html`（离线展示/打印副本）；用例模板仍为 `agents/templates/use-case-template.html`。
 - 本机全局生效方式是**复制发布**（不是软链）：`pnpm sync:local` 把 `agents/` 整体 rsync 到 `~/.config/opencode/agents`、把 `skills/team/*` 与 `skills/personal/*` **拍平合并**逐项复制到 `~/.config/opencode/skills/<name>`（不区分来源类别）；仓库改动后需重新 `pnpm sync:local`，并在 TUI `/reload`。早期曾用目录软链，已被 sync 脚本备份后替换为实体目录。团队成员 clone 后跑 `pnpm init:env` 完成同样的初始化。
 - Markdown frontmatter 走 V2 schema：必填 `description`、`mode`（`primary` / `subagent` / `all`），`model` 用 `provider/model`；`permissions` 是 V2 有序数组，action 用 `read`/`edit`/`shell`/`webfetch`/`subagent` 等新名（旧 `write`/`bash`/`task` 已改名）。
 - 排障先看日志 `~/.local/share/opencode/log/opencode.log`，搜 `agent file skipped`；frontmatter 不合法时文件会被**静默跳过**（只留 WARN）。改完 agent 定义后，已运行的 TUI 会话需 `/reload` 或重启才能在 agent 选择器/子代理列表看到；命令行验证用 `pnpm agent:run <name> "..."`（等价 `opencode --standalone run --agent <name> "..."`，参数直接追加）。
