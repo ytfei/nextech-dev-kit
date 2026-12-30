@@ -131,24 +131,43 @@ else
   log "  跳过：仓库无 agents/ 目录"
 fi
 
-log "==> 发布 skills -> $SKILLS_DST"
+log "==> 发布 skills（team + personal 拍平到同一目录）-> $SKILLS_DST"
 if [ -d "$ROOT/skills" ]; then
   mkdir -p "$SKILLS_DST"
   shopt -s nullglob
-  for src in "$ROOT/skills"/*/; do
-    name="$(basename "$src")"
-    if [ ! -f "${src}SKILL.md" ]; then
-      log "  跳过 $name（缺少 SKILL.md）"
-      continue
-    fi
+
+  # 收集仓库内全部 skill（跨 team/personal）为 "name=category" 行，并做同名冲突检查。
+  # 兼容 macOS Bash 3.2（不使用关联数组）。
+  skill_entries=""
+  for category in team personal; do
+    cat_dir="$ROOT/skills/$category"
+    [ -d "$cat_dir" ] || continue
+    for src in "$cat_dir"/*/; do
+      [ -f "${src}SKILL.md" ] || continue
+      name="$(basename "$src")"
+      if printf '%s\n' "$skill_entries" | grep -q "^${name}="; then
+        prev="$(printf '%s\n' "$skill_entries" | sed -n "s/^${name}=//p" | head -1)"
+        echo "错误：skill 名 '$name' 同时在 $prev 与 ${category}，本地拍平发布冲突，请重命名。" >&2
+        exit 1
+      fi
+      skill_entries="${skill_entries}${name}=${category}
+"
+    done
+  done
+
+  # 逐项发布，不区分 team/personal；同名条目已存在时备份后替换，
+  # 从而保留 browseros-neo 等非本仓库目录。
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    name="${entry%%=*}"
+    category="${entry#*=}"
+    src="$ROOT/skills/$category/$name"
     dst="$SKILLS_DST/$name"
-    # skills 逐项发布：仅当同名条目已存在时备份后替换，
-    # 从而保留 browseros-neo 等非本仓库目录。
     if [ -e "$dst" ] || [ -L "$dst" ]; then
       replace_target "$dst" "$src"
     fi
     if [ "$DRY_RUN" -eq 1 ]; then
-      echo "  [dry-run] rsync $src -> $dst"
+      echo "  [dry-run] rsync [$category] $src -> $dst"
       rsync -a --dry-run --itemize-changes \
         --exclude '.DS_Store' --exclude '__pycache__/' --exclude '.git/' \
         "$src" "$dst/" || true
@@ -157,17 +176,17 @@ if [ -d "$ROOT/skills" ]; then
       rsync_ok -a --delete --itemize-changes \
         --exclude '.DS_Store' --exclude '__pycache__/' --exclude '.git/' \
         "$src" "$dst/"
-      log "  skill 已更新：$name"
+      log "  skill 已更新：${name}（${category}）"
     fi
-  done
+  done <<< "$skill_entries"
 
   if [ "$PRUNE" -eq 1 ]; then
-    log "==> --prune：删除 $SKILLS_DST 中仓库已不存在的 skill 目录"
+    log "==> --prune：删除 $SKILLS_DST 中不属于本仓库的 skill 目录（含外部 skill，慎用）"
     for dst in "$SKILLS_DST"/*/; do
-      name="$(basename "$dst")"
-      if [ ! -f "$ROOT/skills/$name/SKILL.md" ]; then
+      sname="$(basename "$dst")"
+      if ! printf '%s\n' "$skill_entries" | grep -q "^${sname}="; then
         if [ "$DRY_RUN" -eq 1 ]; then
-          echo "  [dry-run] 将删除 $dst（非本仓库 skill）"
+          echo "  [dry-run] 将删除 ${dst}（非本仓库 skill）"
         else
           rm -rf "$dst"
           log "  已删除 $dst"

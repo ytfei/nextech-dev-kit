@@ -66,5 +66,5 @@ cat <<'EOF'
 - 重启或在 OpenCode TUI 执行 /reload 后，新 agent/skill 生效。
 - 校验 skills：pnpm validate
 - 后续更新本机副本：pnpm sync:local
-- 发布到 OpenViking 跨机器共享：pnpm sync:apply（私有）/ pnpm sync:shared（团队）
+- 发布到 OpenViking：pnpm sync:team（团队共享）/ pnpm sync:personal（个人）/ pnpm sync:all
 EOF

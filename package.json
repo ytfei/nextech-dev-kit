@@ -10,8 +10,9 @@
     "validate": "bash scripts/validate-skills.sh",
     "sync:local": "bash scripts/sync-local.sh",
     "sync": "bash scripts/sync-openviking.sh",
-    "sync:apply": "bash scripts/sync-openviking.sh --apply",
-    "sync:shared": "bash scripts/sync-openviking.sh --apply --shared",
+    "sync:team": "bash scripts/sync-openviking.sh --apply --team",
+    "sync:personal": "bash scripts/sync-openviking.sh --apply --personal",
+    "sync:all": "bash scripts/sync-openviking.sh --apply --all",
     "agent:run": "opencode --standalone run --agent"
   }
 }
