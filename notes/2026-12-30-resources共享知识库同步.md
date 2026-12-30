@@ -40,16 +40,24 @@
 - GREEN：实现脚本后修复 macOS Bash 3.2 兼容问题（`$变量` 后紧邻全角字符会被并入变量名，统一加 `${var}`）、TSV 字段顺序、状态重建和测试环境变量导出问题。
 - `pnpm test` 通过：覆盖首次发布、未变化跳过、文件变更更新、目标根迁移、干跑不写状态、无 prune 不删除、prune 删除受管 URI、空白路径拒绝、`ov` 失败不更新状态。
 - `bash -n scripts/sync-resources.sh` 通过。
-- `pnpm validate` 通过（工作区另有未跟踪的 `skills/team/python-dev-standards/`，非本任务创建，未纳入提交）。
+- `pnpm validate` 通过；后续新增 `skills/team/python-dev-standards/` 后再次校验也通过。
 - `git diff --check` 通过。
 - 真实共享根发布：`pnpm sync:resources:apply` 成功发布 `resources/README.md` 到 `viking://resources/README.md`；第二次运行跳过未变化文件，状态文件记录 SHA256。
 - 真实临时根 prune 冒烟：`OV_RESOURCES_PARENT=viking://resources/nextech-resources-sync-test` 下新增 `standards/smoke.md`，本地删除后 `--apply --prune` 成功调用 `ov rm ... --recursive`，随后删除临时根。
 
 ## 提交记录
 
-- 最终提交：`3de1113 feat(resources): 新增共享知识库同步流程`（分支 `feat/resources-openviking-sync`，未推送）。
-- 首次本地提交 `50f117b` 曾意外包含并行会话新增并已暂存的 `resources/shared-engineering/` 与 `skills/team/python-dev-standards/`；已通过 `git reset --soft 15673cf` 撤回该未推送提交、清空索引后仅重新暂存本任务 9 个文件并重新提交。外部新增目录保持未跟踪、未修改。
-- 提交后复验：`pnpm test` 通过；`bash -n scripts/sync-resources.sh` 通过；`pnpm validate` 通过；`git diff --check` 通过；已跟踪文件工作区干净，仅剩上述两个外部未跟踪目录。
+分支 `feat/resources-openviking-sync`，以下提交均为本地提交、尚未推送：
+
+| Commit | 内容 |
+|---|---|
+| `24b20ed` | `feat(resources): 新增共享知识库同步流程`：同步脚本、测试、README、AGENTS、设计/计划与进展笔记 |
+| `707842b` | `fix(resources): 加固 prune 路径安全`：前导连字符匹配、删除 URI 作用域校验、失败状态保留与测试强化 |
+| `80bdbbe` | `docs(resources): 新增共享工程规范`：`resources/shared-engineering/01..06` 六篇规范 |
+| `5933fa1` | `feat(skills): 新增 Python 研发规范 skill`：`skills/team/python-dev-standards/SKILL.md` |
+
+- 首次本地提交 `50f117b` 曾意外包含并行会话新增并已暂存的 `resources/shared-engineering/` 与 `skills/team/python-dev-standards/`；已通过 `git reset --soft 15673cf` 撤回该未推送提交并重新按逻辑拆分提交，原 `50f117b` 不再位于分支历史。
+- 共享工程规范和 Python skill 随后由用户确认提交；提交前复跑 `pnpm validate`、`git diff --cached --check`，并做了空白路径与明显密钥模式扫描。
 
 ## 独立审查后的修复
 
@@ -66,11 +74,16 @@
 - `bash -n scripts/sync-resources.sh` 通过。
 - `pnpm validate` 通过。
 - `git diff --check` 通过。
-- 已用隔离临时源目录仅发布更新后的 `resources/README.md` 到 `viking://resources/README.md`，避免扫描/发布并行会话新增但尚未提交的 `resources/shared-engineering/`；第二次针对同一临时源运行显示跳过未变化。
-- 并行会话新增的 `resources/shared-engineering/` 与 `skills/team/python-dev-standards/` 保持未跟踪、未纳入本提交；其是否随本次上线需由用户/对应会话确认。
+- 已用隔离临时源目录仅发布更新后的 `resources/README.md` 到 `viking://resources/README.md`，避免在共享工程规范尚未提交时误发布整个 `resources/`；第二次针对同一临时源运行显示跳过未变化。
+- `resources/shared-engineering/01..06` 与 `skills/team/python-dev-standards/` 已分别提交为 `80bdbbe`、`5933fa1`；共享工程规范此前已由对应会话导入 `viking://resources/shared-engineering/`。
+
+## OpenViking 结构说明
+
+- `ov add-resource <file> --to viking://.../<name>.md` 会把目标 URI 作为资源根节点，解析后的正文放在其下的语义化子节点；因此 `viking://resources/shared-engineering/01-api-and-naming.md` 在 `tree/list` 中呈现为目录是正常导入建模，不代表本地 Markdown 被改成目录。
+- 对纯文本文件若希望维护普通文本节点，可使用 `ov write <uri> --from-file <file>`；当前同步脚本统一使用 `add-resource`，以便同时支持 Markdown、PDF、图片等资料。
 
 ## 下一步
 
-1. 将修复 amend 到本地未推送提交 `24b20ed` 之后的新提交中（以实际 `git rev-parse HEAD` 为准）。
-2. 将本次脚本、测试、README、设计/计划与笔记同步到 OpenViking 项目镜像 `viking://user/default/resources/nextech-dev-kit/`。
-3. 后续团队规范可直接放入 `resources/engineering/`、`resources/delivery/` 等子目录，评审合入后执行 `pnpm sync:resources:apply`。
+1. 将更新后的进展笔记提交，并把本次脚本、测试、README、设计/计划、共享工程规范、Python skill 与笔记同步到 OpenViking 项目镜像 `viking://user/default/resources/nextech-dev-kit/`。
+2. 推送分支或发起评审前，再完整运行 `pnpm test` 与 `pnpm validate`。
+3. 后续团队规范可直接放入 `resources/engineering/`、`resources/delivery/`、`resources/shared-engineering/` 等子目录，评审合入后执行 `pnpm sync:resources:apply`。
