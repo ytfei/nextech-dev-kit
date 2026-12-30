@@ -42,7 +42,9 @@ version: 1.0.0
 - SQL 查询必须使用参数化绑定或 ORM，严禁字符串拼接 SQL（防注入）。
 - 金额计算使用 `decimal.Decimal` 或整数分（`int`），禁止使用 `float`。
 - 时间统一使用带时区的 UTC `datetime`（`datetime.now(timezone.utc)`），禁止使用已废弃的 `datetime.utcnow()`。
-- 若使用 Alembic 生成迁移脚本，必须人工核对最小迁移清单：干净数据库可执行 `alembic upgrade head`；评估 `downgrade` 或标注不可逆；PostgreSQL DDL 设置 `lock_timeout`，索引使用 `CREATE INDEX CONCURRENTLY`，约束使用 `NOT VALID` + `VALIDATE CONSTRAINT`；逻辑删除唯一约束使用部分唯一索引；重数据回填与重 DDL 分离；不可逆操作前完成备份；SQLite 与 PostgreSQL 专有 DDL 按方言隔离。
+- 若使用 Alembic 生成迁移脚本，必须人工核对最小迁移清单：干净数据库可执行 `alembic upgrade head`；评估 `downgrade` 或标注不可逆；PostgreSQL DDL 设置 `lock_timeout`，索引使用 `CREATE INDEX CONCURRENTLY`，CHECK 约束使用 `NOT VALID` + `VALIDATE CONSTRAINT`；逻辑删除唯一约束使用部分唯一索引；重数据回填与重 DDL 分离；不可逆操作前完成备份；SQLite 与 PostgreSQL 专有 DDL 按方言隔离。
+- 业务库禁止创建物理外键约束。SQLAlchemy 模型可保留 `ForeignKey(...)` 作为 ORM 逻辑关联和 relationship/join 元数据，但 Alembic `env.py` 必须忽略 `foreign_key_constraint`，迁移不得创建外键；存量物理外键通过迁移显式删除，引用完整性、级联和孤儿数据处理由 Service/巡检/补偿保证。
+- 每张新表和每个新增字段必须声明数据库可读注释：SQLAlchemy 使用 `__table_args__ = {"comment": ...}` 与 `mapped_column(..., comment=...)`，已有表/字段通过 Alembic 迁移或 `COMMENT ON` 补注释；状态枚举、单位、逻辑关联、加密脱敏和默认值必须说明。SQLite 可只保留模型注释。
 
 ### 6. 测试规范（pytest）
 - 新增或修改核心逻辑必须补充 `pytest` 单元测试（异步用例使用 `pytest-asyncio`）。

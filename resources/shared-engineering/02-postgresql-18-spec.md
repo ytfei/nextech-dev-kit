@@ -1,8 +1,8 @@
 # PostgreSQL 18 数据库设计红线
 
 ## 0. 适用范围与 SQLite 边界
-- 本文的 identity 主键、`TIMESTAMPTZ`、部分唯一索引、`CREATE INDEX CONCURRENTLY`、`NOT VALID`/`VALIDATE CONSTRAINT`、`lock_timeout` 等条款适用于 PostgreSQL 18 生产/开发库。
-- SQLite(WAL) 轻量项目仍应遵循参数化查询、金额精度、命名、审计字段和逻辑删除意图，但不强制使用 PostgreSQL 专有语法。
+- 本文的 identity 主键、`TIMESTAMPTZ`、部分唯一索引、`CREATE INDEX CONCURRENTLY`、`NOT VALID`/`VALIDATE CONSTRAINT`、`lock_timeout`、`COMMENT ON` 等条款适用于 PostgreSQL 18 生产/开发库。
+- SQLite(WAL) 轻量项目仍应遵循参数化查询、金额精度、命名、审计字段、逻辑删除意图、ORM/模型注释和应用层引用完整性要求，但不强制使用 PostgreSQL 专有语法或数据库 `COMMENT ON` 语句。
 - 使用 Alembic 同时支持 SQLite 与 PostgreSQL 时，PostgreSQL 专有 DDL 必须按方言分支执行，或仅放在 PostgreSQL 迁移路径中；不得让 SQLite 测试/本地库执行不兼容语法后才在生产暴露问题。
 
 ## 1. 主键、逻辑删除与通用审计字段（PostgreSQL 每表必选）
@@ -29,8 +29,114 @@ updated_by  BIGINT      NOT NULL DEFAULT 0
 CREATE UNIQUE INDEX uk_users_email ON users (email) WHERE is_deleted = 0;
 ```
 
-## 3. 索引与零停机 DDL 红线
+## 3. 禁止物理外键，使用逻辑外键与应用层约束
+
+### 3.1 数据库层红线
+
+- 业务表**禁止创建物理 `FOREIGN KEY` 约束**，包括跨模块、同模块、同聚合根和级联外键；不得在 Alembic 迁移、原生 SQL、ORM `CreateTable` 自动 DDL 中生成外键约束。
+- 关联字段仍使用 `xxx_id` 命名（如 `project_id`、`case_id`、`file_id`），并按查询模式建立普通索引或复合索引。
+- 引用完整性由应用 Service、事务边界、幂等写入、导入/迁移校验、孤儿数据巡检和补偿任务保证；数据库不承担级联删除/更新。
+- 级联删除、`ON DELETE SET NULL`、孤儿记录清理等行为必须在应用层显式实现并补充测试，不得依赖数据库外键级联。
+
+### 3.2 ORM 层的两种允许写法
+
+**推荐：ORM 逻辑外键（保留关联能力，但不生成数据库约束）**
+
+SQLAlchemy 模型可以保留 `ForeignKey("projects.id")` 作为 ORM 元数据，供 `relationship()`、join 和类型推断使用，但 Alembic 必须忽略外键约束：
+
+```python
+from sqlalchemy import ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+class ProjectFile(Base):
+    __tablename__ = "project_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    project: Mapped[Project] = relationship()
+```
+
+`alembic/env.py` 中配置：
+
+```python
+def include_object(object_, name, type_, reflected, compare_to):
+    # 模型中的 ForeignKey 只作为 ORM 逻辑关联，不生成/比较数据库物理外键。
+    if type_ == "foreign_key_constraint":
+        return False
+    return True
+
+context.configure(
+    # ...
+    include_object=include_object,
+)
+```
+
+**可选：纯应用关联**
+
+新项目或不希望出现 `ForeignKey(...)` 语义的项目，可以只声明普通整数列和显式 `relationship(primaryjoin=...)`，从模型到迁移均不出现数据库外键定义。
+
+### 3.3 存量物理外键治理
+
+- 存量库新增迁移时应显式 `DROP CONSTRAINT` 删除物理外键；删除前先盘点约束名、级联行为、依赖它的查询和写入顺序。
+- 迁移发布前验证：干净空库迁移、旧库升级、应用关键路径、导入/批量写入、删除/归档/补偿流程。
+- 删除物理外键后，应增加孤儿数据巡检 SQL 或定时任务；对历史脏数据先输出报告，再按业务确认修复，不得在迁移中静默删除业务数据。
+
+## 4. 表与字段注释（数据库内可读）
+
+数据库表和字段必须有可在数据库客户端（DataGrip、DBeaver、`psql \d+` 等）直接查看的注释。SQL 脚本中 `--` 行内注释只存在于脚本文件，不会写入数据库，不能替代 `COMMENT ON`。
+
+### 4.1 PostgreSQL 要求
+
+- 每张业务表必须有表注释；每个业务字段、枚举值字段、状态字段、外键逻辑关联字段、加密/脱敏字段和金额字段必须有列注释。
+- 注释应说明业务含义、单位、枚举取值、关联表、是否可空、加密/脱敏方式和特殊默认值；避免只重复字段名。
+
+```sql
+COMMENT ON TABLE cases IS '案件表：一个案件对应一份合同和一个借款人';
+COMMENT ON COLUMN cases.project_id IS '所属项目 ID，逻辑关联 projects.id；数据库不建物理外键';
+COMMENT ON COLUMN cases.contract_amount IS '合同总金额，单位：元，NUMERIC(18,4)';
+COMMENT ON COLUMN cases.status IS '案件状态：draft=草稿，active=处理中，archived=已归档';
+```
+
+### 4.2 SQLAlchemy/Alembic 写法
+
+模型中通过 `comment=` 声明表注释和列注释，新表迁移会随 `op.create_table()` 自动生成：
+
+```python
+from sqlalchemy import Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+class Case(Base):
+    __tablename__ = "cases"
+    __table_args__ = {"comment": "案件表：一个案件对应一份合同和一个借款人"}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键 ID")
+    project_id: Mapped[int] = mapped_column(
+        Integer,
+        index=True,
+        comment="所属项目 ID，逻辑关联 projects.id；数据库不建物理外键",
+    )
+    status: Mapped[str] = mapped_column(
+        String(16),
+        default="draft",
+        comment="案件状态：draft=草稿，active=处理中，archived=已归档",
+    )
+```
+
+对已存在的表补充或修改注释，必须新增 Alembic 迁移，例如：
+
+```python
+op.alter_column(
+    "cases",
+    "status",
+    existing_type=sa.String(length=16),
+    comment="案件状态：draft=草稿，active=处理中，archived=已归档",
+)
+op.execute("COMMENT ON TABLE cases IS '案件表：一个案件对应一份合同和一个借款人'")
+```
+
+Alembic autogenerate 可以比较注释变化，但不会替代业务编写注释；模型未声明 `comment=` 时不会自动生成业务说明。
+
+## 5. 索引与零停机 DDL 红线
 - 生产环境存量表建索引**必须**使用 `CREATE INDEX CONCURRENTLY`，严禁锁表。
-- 给存量表新增 `CHECK` 或外键约束，必须先加 `NOT VALID`，再单独执行 `VALIDATE CONSTRAINT`。
-- 禁止使用物理外键做跨模块强绑定（由应用层保障一致性，必要时仅在同聚合根内使用）。
+- 给存量表新增 `CHECK` 约束，必须先加 `NOT VALID`，再单独执行 `VALIDATE CONSTRAINT`；不再通过 `NOT VALID` 流程新增物理外键。
 - 所有迁移脚本必须在开头设置 `SET lock_timeout = '3s';`，防止 DDL 阻塞线上业务。
