@@ -1,0 +1,15 @@
+{
+  "name": "nextech-dev-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NexTech 研发团队规范知识库与 OpenCode skill/agent 工具源",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "validate": "bash scripts/validate-skills.sh",
+    "sync": "bash scripts/sync-openviking.sh",
+    "sync:apply": "bash scripts/sync-openviking.sh --apply",
+    "sync:shared": "bash scripts/sync-openviking.sh --apply --shared",
+    "agent:run": "opencode --standalone run --agent"
+  }
+}

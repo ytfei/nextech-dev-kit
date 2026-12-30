@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # 将 skills/ 下的 skill 校验并同步到 OpenViking。
 # Git 仓库是权威源；本脚本只做手动发布，不接 pre-commit/CI。
+# 通常通过 pnpm 脚本调用：
+#   pnpm sync            干跑：校验 + 打印计划
+#   pnpm sync:apply      实际同步到个人私有 skills
+#   pnpm sync:shared     同步到团队共享根（默认 viking://agent/skills）
 #
-# 用法：
-#   scripts/sync-openviking.sh                  # 干跑：校验 + 打印计划
-#   scripts/sync-openviking.sh --apply          # 实际同步到个人私有 skills
-#   scripts/sync-openviking.sh --apply --shared # 同步到团队共享根（默认 viking://agent/skills）
+# 也可直接运行：
+#   scripts/sync-openviking.sh [--apply] [--shared]
 #
 # 环境变量：
 #   OV_SHARED_PARENT  覆盖共享目标根 URI
@@ -13,7 +15,6 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SKILLS_DIR="$ROOT/skills"
 
 APPLY=0
 SHARED=0
@@ -25,15 +26,12 @@ for arg in "$@"; do
   esac
 done
 
-if ! command -v ov >/dev/null 2>&1; then
-  echo "错误：未找到 ov CLI（OpenViking v0.5+）。" >&2
-  exit 127
-fi
+# 先跑统一校验；失败则中止，不会同步任何 skill
+"$ROOT/scripts/validate-skills.sh"
 
-if [ ! -d "$SKILLS_DIR" ]; then
-  echo "错误：skills 目录不存在：$SKILLS_DIR" >&2
-  exit 1
-fi
+SKILLS_DIR="$ROOT/skills"
+shopt -s nullglob
+skill_dirs=("$SKILLS_DIR"/*/)
 
 PARENT_ARGS=()
 if [ "$SHARED" -eq 1 ]; then
@@ -44,35 +42,9 @@ else
   echo "==> 目标：当前用户私有 skills（ov add-skill 默认位置）"
 fi
 
-shopt -s nullglob
-skill_dirs=("$SKILLS_DIR"/*/)
-if [ "${#skill_dirs[@]}" -eq 0 ]; then
-  echo "skills/ 下没有任何 skill，退出。"
-  exit 0
-fi
-
-fail=0
-for dir in "${skill_dirs[@]}"; do
-  name="$(basename "$dir")"
-  if [ ! -f "${dir}SKILL.md" ]; then
-    echo "跳过 $name：缺少 SKILL.md"
-    continue
-  fi
-  echo "==> 校验 $name"
-  if ! ov skills validate "$dir"; then
-    echo "校验失败：$name（已中止，不会同步任何 skill）" >&2
-    fail=1
-    break
-  fi
-done
-
-if [ "$fail" -eq 1 ]; then
-  exit 1
-fi
-
 if [ "$APPLY" -eq 0 ]; then
   echo
-  echo "干跑完成：${#skill_dirs[@]} 个 skill 校验通过。加 --apply 执行同步。"
+  echo "干跑完成：校验通过。加 --apply（或 pnpm sync:apply）执行同步。"
   exit 0
 fi
 
