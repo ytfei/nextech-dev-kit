@@ -5,7 +5,7 @@
 ## 两层结构（先搞清这一层）
 
 - `skills/<skill-name>/`：**权威源**，OpenCode 项目级 skill 格式（`.opencode/skills` 同构），随 Git 评审、版本化。
-- `docs/`：供人阅读的规范正文、模板、评审材料（按主题分子目录）。
+- `docs/`：供人阅读的规范正文、模板、评审材料（按主题分子目录）；`docs/reference-repos.md` 记录外部方法论参考仓库（superpowers、spec-kit）及借鉴边界，新增参考来源先登记到那里。
 - `scripts/validate-skills.sh` / `scripts/sync-openviking.sh`：校验 skill、把稳定版 skill 同步到 OpenViking（跨机器/跨项目共享）；`scripts/setup-dev-env.sh` / `scripts/sync-local.sh`：初始化本机环境、把 `agents/`+`skills/` 以**实体副本**发布到 `~/.config/opencode`。统一通过 `pnpm` 脚本调用（见下）。Git 是评审与变更源头，任何分发副本（`~/.config/opencode`、OpenViking）都不是源头；**改动只改 Git 源，再重新发布，不要直接改副本**。
 - 本仓库用 pnpm 管理命令入口（`package.json` 为 `private`，无运行时依赖、无 node_modules）；所有脚本执行统一走 `pnpm <script>`，不要直接记裸 `bash`/`ov` 命令作为首选入口。脚本底层依赖 `opencode`、`rsync`、`npx`（Node/pnpm），`ov` CLI（OpenViking v0.5+）仅 skill 校验与 OpenViking 同步需要；未安装时对应命令不可用。
 
