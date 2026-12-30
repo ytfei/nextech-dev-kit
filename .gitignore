@@ -18,3 +18,9 @@ __pycache__/
 # 编辑器/日志
 *.log
 .idea/
+
+# OpenViking 资源同步本地状态（远端资源清单的本机缓存）
+.openviking/
+
+# Superpowers 本地执行台账
+.superpowers/

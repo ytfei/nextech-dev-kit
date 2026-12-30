@@ -8,7 +8,8 @@
 - `skills/personal/<name>/`：**个人 skill**（权威源），同样进 Git 版本化，但发布到 OpenViking 个人空间 `viking://user/default/skills`，不对团队共享。
   - 两类 skill 在**本机发布时拍平合并**到同一个 `~/.config/opencode/skills/<name>`，OpenCode 不区分 team/personal；因此 team 与 personal 之间**不允许同名 skill**（脚本会报错中止）。
 - `docs/`：供人阅读的规范正文、模板、评审材料（按主题分子目录）；`docs/reference-repos.md` 记录外部方法论参考仓库（superpowers、spec-kit）及借鉴边界，新增参考来源先登记到那里。
-- `scripts/validate-skills.sh` / `scripts/sync-openviking.sh`：校验 skill、按 team/personal 分流同步到 OpenViking；`scripts/setup-dev-env.sh` / `scripts/sync-local.sh`：初始化本机环境、把 `agents/`+`skills/{team,personal}` 以**实体副本**发布到 `~/.config/opencode`。统一通过 `pnpm` 脚本调用（见下）。Git 是评审与变更源头，任何分发副本（`~/.config/opencode`、OpenViking）都不是源头；**改动只改 Git 源，再重新发布，不要直接改副本**。
+- `resources/`：团队共享知识库资料（开发规范、流程资料、脱敏参考文档等）的 Git 权威源；发布时 `resources/<相对路径>` 直接映射到共享资源根 `viking://resources/<相对路径>`。目录用途、命名与安全要求见 `resources/README.md`。
+- `scripts/validate-skills.sh` / `scripts/sync-openviking.sh`：校验 skill、按 team/personal 分流同步到 OpenViking；`scripts/sync-resources.sh`：把 `resources/` 逐文件发布到 `viking://resources`，用本地哈希状态跳过未变化文件并支持显式 prune；`scripts/setup-dev-env.sh` / `scripts/sync-local.sh`：初始化本机环境、把 `agents/`+`skills/{team,personal}` 以**实体副本**发布到 `~/.config/opencode`。统一通过 `pnpm` 脚本调用（见下）。Git 是评审与变更源头，任何分发副本（`~/.config/opencode`、OpenViking）都不是源头；**改动只改 Git 源，再重新发布，不要直接改副本**。
 - 本仓库用 pnpm 管理命令入口（`package.json` 为 `private`，无运行时依赖、无 node_modules）；所有脚本执行统一走 `pnpm <script>`，不要直接记裸 `bash`/`ov` 命令作为首选入口。脚本底层依赖 `opencode`、`rsync`、`npx`（Node/pnpm），`ov` CLI（OpenViking v0.5+）仅 skill 校验与 OpenViking 同步需要；未安装时对应命令不可用。
 
 > 团队各业务项目（law-repay-collection、law-auto-gen、address-normalize-faas 等）的具体命令、架构、部署细节以各项目自己的 `AGENTS.md` 与可执行配置为准；本仓库只放跨项目通用规范，不复制项目私有细节。
@@ -45,26 +46,34 @@ pnpm sync:local -- --yes    # 跳过确认（init:env 内部使用）
 pnpm sync:local -- --dry-run  # 只打印 rsync 计划，不改动
 pnpm sync:local -- --prune  # 额外删除全局 skills 中仓库已不存在的条目（慎用，会动外部 skill）
 
-# 校验与发布到 OpenViking（按 team/personal 分流，跨机器/团队）
+# 校验与发布 skills 到 OpenViking（按 team/personal 分流，跨机器/团队）
 pnpm validate         # 校验 skills/team 与 skills/personal 下全部 skill（提交前必跑）
+pnpm test             # 运行仓库脚本的本地行为测试（当前覆盖 resources 同步）
 pnpm sync             # 干跑：先校验，再打印两类 skill 的目标计划，不写入
 pnpm sync:team        # 实际发布 skills/team/* 到团队共享根 viking://agent/skills
 pnpm sync:personal    # 实际发布 skills/personal/* 到个人空间 viking://user/default/skills
 pnpm sync:all         # 上面两者都发布
 
+# 发布 resources/ 共享知识库到 viking://resources
+pnpm sync:resources          # 干跑：打印新增/更新/跳过/待清理计划，不写入
+pnpm sync:resources:apply    # 逐文件发布/更新 resources/ 到 viking://resources
+pnpm sync:resources:prune    # 发布并删除状态文件记录过、本地已删除的受管远端资源
+
 pnpm agent:run <agent-name> "<prompt>"   # 用 standalone 服务端到端验证某个 agent
 ```
 
-### 两类「发布」不要混淆
+### 三类「发布」不要混淆
 
 | 命令 | 目标 | 形态 | 用途 |
 |---|---|---|---|
 | `pnpm sync:local` | `~/.config/opencode/agents`、`.../skills`（team+personal 拍平） | 本机实体副本（rsync） | 当前机器所有项目立即可用，需 `/reload` |
 | `pnpm sync:team` | `viking://agent/skills` | 团队共享服务端 skill | 跨机器、跨会话与团队共享，由 agent 检索加载 |
 | `pnpm sync:personal` | `viking://user/default/skills` | 个人私有服务端 skill | 仅本人跨机器/会话使用 |
-| `pnpm sync:all` | 上述两个 OpenViking 目标 | 服务端 skill | 一次性发布两类 |
+| `pnpm sync:all` | 上述两个 OpenViking skills 目标 | 服务端 skill | 一次性发布两类 skills |
+| `pnpm sync:resources*` | `viking://resources` | 团队共享普通资料/规范 | 发布 `resources/` 中的知识库文档，供 Agent 语义检索 |
 
 - `sync:local` 的安全边界：agents 目录整体替换（旧目录先备份到 `~/.cache/nextech-dev-kit/backup/<时间戳>/`）；skills **逐项**复制，**不会删除** `browseros-neo` 等非本仓库条目，只有显式 `--prune` 才清理。team/personal 同名时脚本在复制前直接报错中止。
+- `sync:resources` 的安全边界：只扫描仓库 `resources/`，逐文件映射到 `viking://resources/`；默认只新增/更新，本地删除不会自动删远端。`--prune` 仅删除 `.openviking/resource-sync-state.tsv` 记录过且本地已消失的精确 URI，不枚举清理共享根中的其他来源。资源路径不允许空白字符，避免 OpenViking URI 规范化导致状态映射漂移。
 - `sync:local` **不复制根 `AGENTS.md`**：`~/.config/opencode/AGENTS.md` 是全局协作指令（含 OpenViking 规则），覆盖它会让本仓库规则泄漏到所有项目。
 - `init:env` 调用 `npx -y ctx7@latest setup --opencode -y` 配置 Context7 MCP/规则；该命令幂等，认证（OAuth/key）由 ctx7 自行交互完成，脚本不接收、不硬编码任何 API key。
 - OpenViking 同步为**手动触发**，没有 pre-commit/CI 自动发布；只有稳定、经评审的 skill 才 `sync:team`/`sync:personal`。同步前先跑 `scripts/validate-skills.sh`（逐个 `ov skills validate`），任一失败即中止；实际发布用 `ov add-skill <dir> --wait -y --parent-auto-create <目标根>`，同名 skill 为更新覆盖。

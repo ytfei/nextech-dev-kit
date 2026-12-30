@@ -8,11 +8,15 @@
   "scripts": {
     "init:env": "bash scripts/setup-dev-env.sh",
     "validate": "bash scripts/validate-skills.sh",
+    "test": "bash scripts/tests/sync-resources.test.sh",
     "sync:local": "bash scripts/sync-local.sh",
     "sync": "bash scripts/sync-openviking.sh",
     "sync:team": "bash scripts/sync-openviking.sh --apply --team",
     "sync:personal": "bash scripts/sync-openviking.sh --apply --personal",
     "sync:all": "bash scripts/sync-openviking.sh --apply --all",
+    "sync:resources": "bash scripts/sync-resources.sh",
+    "sync:resources:apply": "bash scripts/sync-resources.sh --apply",
+    "sync:resources:prune": "bash scripts/sync-resources.sh --apply --prune",
     "agent:run": "opencode --standalone run --agent"
   }
 }
