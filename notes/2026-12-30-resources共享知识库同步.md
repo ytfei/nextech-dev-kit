@@ -51,8 +51,26 @@
 - 首次本地提交 `50f117b` 曾意外包含并行会话新增并已暂存的 `resources/shared-engineering/` 与 `skills/team/python-dev-standards/`；已通过 `git reset --soft 15673cf` 撤回该未推送提交、清空索引后仅重新暂存本任务 9 个文件并重新提交。外部新增目录保持未跟踪、未修改。
 - 提交后复验：`pnpm test` 通过；`bash -n scripts/sync-resources.sh` 通过；`pnpm validate` 通过；`git diff --check` 通过；已跟踪文件工作区干净，仅剩上述两个外部未跟踪目录。
 
+## 独立审查后的修复
+
+- I1（Important，已修复）：旧状态匹配改用 `grep -Fxq -e "$old_rel"`，避免前导连字符文件名被 BSD grep 解析为选项后误判为本地已删除；新增 `-dash.md` + `--prune` 回归测试。
+- I2（Important，已修复）：prune 前调用 `assert_managed_delete_uri`，拒绝非 `viking://` URI 和不在当前 `OV_RESOURCES_PARENT` 前缀下的删除目标；新增越权根状态回归测试。
+- 测试强化：fake `ov` 显式忽略 `--wait/--no-wait`；`assert_contains/not_contains` 用 `-e` 支持前导连字符断言；失败场景改为先建立成功状态，再让新文件发布失败，并断言状态文件与失败前字节一致。
+- 健壮性：`awk -v` 传文件名改为 `ENVIRON["REL_KEY"]`，避免反斜杠被 awk 转义解释；干跑同时传 `--prune` 时明确提示不会删除。
+- 文档修正：状态文件是 `rel <TAB> uri <TAB> sha256` 三列，不含独立“发布状态”列；说明删除 URI 必须位于当前目标根作用域。
+- 未采纳并发锁：当前定位为单机、手动、低频命令；整轮成功后原子替换状态文件，并发锁需要额外处理陈旧锁，超出本次缺陷范围。
+
+## 最终验证
+
+- `pnpm test` 通过（含审查新增回归用例）。
+- `bash -n scripts/sync-resources.sh` 通过。
+- `pnpm validate` 通过。
+- `git diff --check` 通过。
+- 已用隔离临时源目录仅发布更新后的 `resources/README.md` 到 `viking://resources/README.md`，避免扫描/发布并行会话新增但尚未提交的 `resources/shared-engineering/`；第二次针对同一临时源运行显示跳过未变化。
+- 并行会话新增的 `resources/shared-engineering/` 与 `skills/team/python-dev-standards/` 保持未跟踪、未纳入本提交；其是否随本次上线需由用户/对应会话确认。
+
 ## 下一步
 
-1. 等待独立代码审查结果；若有阻塞问题，在同一特性分支修正后更新提交。
-2. 将本次文件与笔记同步到 OpenViking 项目镜像 `viking://user/default/resources/nextech-dev-kit/`。
+1. 将修复 amend 到本地未推送提交 `24b20ed` 之后的新提交中（以实际 `git rev-parse HEAD` 为准）。
+2. 将本次脚本、测试、README、设计/计划与笔记同步到 OpenViking 项目镜像 `viking://user/default/resources/nextech-dev-kit/`。
 3. 后续团队规范可直接放入 `resources/engineering/`、`resources/delivery/` 等子目录，评审合入后执行 `pnpm sync:resources:apply`。

@@ -19,7 +19,14 @@ mkdir -p "$FAKE_BIN" "$SRC/standards" "$SRC/team-dir"
 cat > "$FAKE_BIN/ov" <<'FAKE_OV'
 #!/usr/bin/env bash
 set -euo pipefail
-printf '%s\n' "$*" >> "$OV_CALL_LOG"
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    --wait|--no-wait) ;;
+    *) args+=("$arg") ;;
+  esac
+done
+printf '%s\n' "${args[*]}" >> "$OV_CALL_LOG"
 if [ "${OV_FAKE_FAIL:-0}" = "1" ]; then
   echo "fake ov failure" >&2
   exit 7
@@ -41,12 +48,12 @@ fail() {
 
 assert_contains() {
   local file="$1" needle="$2"
-  grep -Fq "$needle" "$file" || fail "expected '$needle' in $file"
+  grep -Fq -e "$needle" "$file" || fail "expected '$needle' in $file"
 }
 
 assert_not_contains() {
   local file="$1" needle="$2"
-  if [ -f "$file" ] && grep -Fq "$needle" "$file"; then
+  if [ -f "$file" ] && grep -Fq -e "$needle" "$file"; then
     fail "did not expect '$needle' in $file"
   fi
 }
@@ -68,7 +75,7 @@ assert_contains "$TEST_ROOT/dry-run.out" "$PARENT/standards/b.md"
 assert_call_count 0
 [ ! -e "$STATE" ] || fail "dry-run must not create state file"
 
-# 2. Apply 首次发布：逐文件 --to，保留中文/空格路径。
+# 2. Apply 首次发布：逐文件 --to，保留中文路径。
 printf '# 中文文件\n' > "$SRC/team-dir/规范.md"
 : > "$CALL_LOG"
 "$SYNC_SCRIPT" --apply --no-wait > "$TEST_ROOT/apply1.out"
@@ -130,15 +137,40 @@ set -e
 assert_contains "$TEST_ROOT/bad-path.out" "空白"
 rm -rf "$SRC/bad dir"
 
-# 8. ov 失败时不以成功状态更新状态文件。
+# 8. 本地仍存在的前导连字符文件不能被 grep 选项解析误判为孤儿，prune 不得删除它。
+printf '# Dash name\n' > "$SRC/-dash.md"
+: > "$CALL_LOG"
+"$SYNC_SCRIPT" --apply --prune --no-wait > "$TEST_ROOT/dash-prune.out"
+assert_not_contains "$CALL_LOG" "rm "
+assert_contains "$CALL_LOG" "add-resource $SRC/-dash.md --to $PARENT/-dash.md"
+assert_contains "$STATE" "-dash.md"
+
+# 9. 状态文件中的 URI 若不在当前 OV_RESOURCES_PARENT 作用域内，prune 必须拒绝删除。
+OUT_OF_SCOPE_SRC="$TEST_ROOT/out-of-scope-resources"
+OUT_OF_SCOPE_STATE="$TEST_ROOT/out-of-scope-state.tsv"
+mkdir -p "$OUT_OF_SCOPE_SRC"
+printf 'gone.md\tviking://resources/other-root/gone.md\t%s\n' "$(printf 'x' | shasum -a 256 | awk '{print $1}')" > "$OUT_OF_SCOPE_STATE"
+: > "$CALL_LOG"
+set +e
+RESOURCES_DIR="$OUT_OF_SCOPE_SRC" RESOURCE_STATE_FILE="$OUT_OF_SCOPE_STATE" "$SYNC_SCRIPT" --apply --prune --no-wait > "$TEST_ROOT/out-of-scope.out" 2>&1
+scope_code=$?
+set -e
+[ "$scope_code" -ne 0 ] || fail "out-of-scope prune URI should be rejected"
+assert_not_contains "$CALL_LOG" "rm viking://resources/other-root/gone.md"
+assert_contains "$TEST_ROOT/out-of-scope.out" "当前目标根之外"
+
+# 10. ov 发布失败时保留失败前已落盘的完整状态，且不记录失败文件。
+cp "$STATE" "$TEST_ROOT/state-before-failure.tsv"
 printf '# Fail me\n' > "$SRC/fail.md"
-rm -f "$STATE"
 export OV_FAKE_FAIL=1
 set +e
 "$SYNC_SCRIPT" --apply --no-wait > "$TEST_ROOT/fail.out" 2>&1
 code=$?
 set -e
+export OV_FAKE_FAIL=0
 [ "$code" -ne 0 ] || fail "script should fail when ov fails"
 assert_not_contains "$STATE" "fail.md"
+cmp -s "$STATE" "$TEST_ROOT/state-before-failure.tsv" \
+  || fail "state file must remain unchanged after a failed publish"
 
 echo "sync-resources tests passed"

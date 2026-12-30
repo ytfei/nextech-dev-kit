@@ -58,13 +58,16 @@ uri_join() {
 state_lookup() {
   local rel="$1"
   [ -f "$STATE_FILE" ] || return 1
-  awk -F '\t' -v key="$rel" '$1 == key { print $3 "\t" $2; found=1 } END { exit found ? 0 : 1 }' "$STATE_FILE"
+  REL_KEY="$rel" awk -F '\t' '$1 == ENVIRON["REL_KEY"] { print $3 "\t" $2; found=1 } END { exit found ? 0 : 1 }' "$STATE_FILE"
 }
 
 is_managed_path() {
   local rel="$1"
   case "$rel" in
-    ""|.*|*/.*|*.tmp|*.temp|*.bak|*.swp|*.DS_Store) return 1 ;;
+    ""|.*|*/.*|*.tmp|*.temp|*.bak|*.swp|*.DS_Store)
+      err "不支持的资源路径：$rel"
+      exit 2
+      ;;
   esac
   if printf '%s' "$rel" | LC_ALL=C grep -q '[[:space:]]'; then
     err "路径含空白，OpenViking 会规范化 URI，请改用连字符/下划线：$rel"
@@ -113,9 +116,28 @@ deleted=0
 
 remember_state() {
   local rel="$1" uri="$2" hash="$3"
-  awk -F '\t' -v key="$rel" '$1 != key' "$TMP_STATE" > "$TMP_STATE.next" || true
+  REL_KEY="$rel" awk -F '\t' '$1 != ENVIRON["REL_KEY"]' "$TMP_STATE" > "$TMP_STATE.next" || true
   mv "$TMP_STATE.next" "$TMP_STATE"
   printf '%s\t%s\t%s\n' "$rel" "$uri" "$hash" >> "$TMP_STATE"
+}
+
+assert_managed_delete_uri() {
+  local uri="$1"
+  local parent_prefix="${PARENT%/}/"
+  case "$uri" in
+    viking://*) ;;
+    *)
+      err "拒绝删除非 OpenViking URI：${uri}"
+      exit 2
+      ;;
+  esac
+  case "$uri" in
+    "$parent_prefix"*) return 0 ;;
+    *)
+      err "拒绝删除当前目标根之外的 URI：${uri}（PARENT=${PARENT}）"
+      exit 2
+      ;;
+  esac
 }
 
 while IFS= read -r rel; do
@@ -164,10 +186,11 @@ done <<< "$current_files"
 while IFS=$'\t' read -r old_rel old_uri old_hash; do
   # 状态字段顺序：rel <TAB> uri <TAB> hash。
   [ -n "${old_rel:-}" ] || continue
-  if printf '%s\n' "$current_files" | grep -Fxq "$old_rel"; then
+  if printf '%s\n' "$current_files" | grep -Fxq -e "$old_rel"; then
     continue
   fi
 
+  assert_managed_delete_uri "$old_uri"
   pending_delete=$((pending_delete + 1))
   if [ "$PRUNE" -eq 1 ] && [ "$APPLY" -eq 1 ]; then
     log "  [删除] $old_rel -> $old_uri"
@@ -194,4 +217,7 @@ fi
 log "完成：新增 ${added}，更新 ${updated}，跳过 ${unchanged}，待清理 ${pending_delete}，已删除 ${deleted}。"
 if [ "$APPLY" -eq 0 ]; then
   log "干跑未写入状态、未调用 ov。确认计划后运行 pnpm sync:resources:apply。"
+  if [ "$PRUNE" -eq 1 ]; then
+    log "提示：--prune 仅在同时传入 --apply 时执行；当前仍为预演，不会删除任何远端资源。"
+  fi
 fi

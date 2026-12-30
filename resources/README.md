@@ -34,8 +34,8 @@ resources/
 
 ## 命名与格式
 
-- 文件名使用小写英文、数字、连字符：`python-error-handling.md`、`api-versioning.md`。
-- 中文文档标题写在正文一级标题中；文件名不要包含空格、制表符或换行，因为 OpenViking 会规范化目标 URI 中的空白，影响精确更新与删除状态。
+- 推荐文件名使用小写英文、数字、连字符：`python-error-handling.md`、`api-versioning.md`；中文文件名也可使用，但应简洁稳定。
+- 文件名不能包含空格、制表符或换行，因为 OpenViking 会规范化目标 URI 中的空白，影响精确更新与删除状态。
 - Markdown 文档建议在开头写明：适用范围、版本/更新日期、负责人或评审人、来源。
 - 一个文件聚焦一个主题；长文档优先拆分目录和索引页。
 - 引用外部资料时保留来源链接、发布方、获取日期和必要的版权说明。
@@ -72,8 +72,8 @@ pnpm sync:resources:prune
 说明：
 
 - 同步脚本逐文件调用 `ov add-resource <file> --to viking://resources/<相对路径> --wait`，避免整目录重复导入生成 `*_1` 副本。
-- 脚本在 `.openviking/resource-sync-state.tsv` 记录文件哈希、目标 URI 和发布状态；该状态文件是本机缓存，已被 `.gitignore` 忽略。
-- `--prune` 只删除状态文件中记录过的精确 URI，不会枚举删除其他来源放在 `viking://resources/` 下的内容。
+- 脚本在 `.openviking/resource-sync-state.tsv` 记录相对路径、目标 URI 和 SHA256 哈希（三列 TSV）；该状态文件是本机缓存，已被 `.gitignore` 忽略。
+- `--prune` 只删除状态文件中记录过、且 URI 位于当前 `OV_RESOURCES_PARENT` 作用域内的精确 URI，不会枚举删除其他来源放在 `viking://resources/` 下的内容。
 - 可用 `OV_RESOURCES_PARENT=viking://resources/<test-root>` 覆盖目标根，用于测试。
 - `pnpm sync`、`pnpm sync:team`、`pnpm sync:personal` 仍只处理 skills；普通共享资源使用上面的 `sync:resources*` 命令。
 
