@@ -6,15 +6,15 @@
 
 - `skills/<skill-name>/`：**权威源**，OpenCode 项目级 skill 格式（`.opencode/skills` 同构），随 Git 评审、版本化。
 - `docs/`：供人阅读的规范正文、模板、评审材料（按主题分子目录）。
-- `scripts/validate-skills.sh` / `scripts/sync-openviking.sh`：校验 skill、把稳定版 skill 同步到 OpenViking，供跨机器/跨项目的 agent 检索加载；统一通过 `pnpm` 脚本调用（见下）。Git 是评审与变更源头，OpenViking 只是分发副本；**改 skill 改 Git 源，不要直接改 OpenViking 里的副本**。
-- 本仓库用 pnpm 管理命令入口（`package.json` 为 `private`，无运行时依赖、无 node_modules）；所有脚本执行统一走 `pnpm <script>`，不要直接记裸 `bash`/`ov` 命令作为首选入口。脚本底层依赖 `ov` CLI（OpenViking v0.5+）与 `opencode` CLI，未安装时对应命令不可用。
+- `scripts/validate-skills.sh` / `scripts/sync-openviking.sh`：校验 skill、把稳定版 skill 同步到 OpenViking（跨机器/跨项目共享）；`scripts/setup-dev-env.sh` / `scripts/sync-local.sh`：初始化本机环境、把 `agents/`+`skills/` 以**实体副本**发布到 `~/.config/opencode`。统一通过 `pnpm` 脚本调用（见下）。Git 是评审与变更源头，任何分发副本（`~/.config/opencode`、OpenViking）都不是源头；**改动只改 Git 源，再重新发布，不要直接改副本**。
+- 本仓库用 pnpm 管理命令入口（`package.json` 为 `private`，无运行时依赖、无 node_modules）；所有脚本执行统一走 `pnpm <script>`，不要直接记裸 `bash`/`ov` 命令作为首选入口。脚本底层依赖 `opencode`、`rsync`、`npx`（Node/pnpm），`ov` CLI（OpenViking v0.5+）仅 skill 校验与 OpenViking 同步需要；未安装时对应命令不可用。
 
 > 团队各业务项目（law-repay-collection、law-auto-gen、address-normalize-faas 等）的具体命令、架构、部署细节以各项目自己的 `AGENTS.md` 与可执行配置为准；本仓库只放跨项目通用规范，不复制项目私有细节。
 
 ## Agents（自定义子代理）
 
 - 定义放在仓库 `agents/<name>.md`（入口文件名即 agent ID），模板等附属文件放 `agents/templates/`（非 `.md` 不会被当成 agent）。
-- 本机通过软链全局生效：`~/.config/opencode/agents -> <本仓库>/agents`，因此在任意目录启动 OpenCode 都能用到；团队其他成员 clone 后需各自建同样的软链（或在项目内放 `.opencode/agents/`）。
+- 本机全局生效方式是**复制发布**（不是软链）：`pnpm sync:local` 把 `agents/` 整体 rsync 到 `~/.config/opencode/agents`、把 `skills/<name>` 逐项复制到 `~/.config/opencode/skills`；仓库改动后需重新 `pnpm sync:local`，并在 TUI `/reload`。早期曾用目录软链，已被 sync 脚本备份后替换为实体目录。团队成员 clone 后跑 `pnpm init:env` 完成同样的初始化。
 - Markdown frontmatter 走 V2 schema：必填 `description`、`mode`（`primary` / `subagent` / `all`），`model` 用 `provider/model`；`permissions` 是 V2 有序数组，action 用 `read`/`edit`/`shell`/`webfetch`/`subagent` 等新名（旧 `write`/`bash`/`task` 已改名）。
 - 排障先看日志 `~/.local/share/opencode/log/opencode.log`，搜 `agent file skipped`；frontmatter 不合法时文件会被**静默跳过**（只留 WARN）。改完 agent 定义后，已运行的 TUI 会话需 `/reload` 或重启才能在 agent 选择器/子代理列表看到；命令行验证用 `pnpm agent:run <name> "..."`（等价 `opencode --standalone run --agent <name> "..."`，参数直接追加）。
 
@@ -31,17 +31,38 @@
 ## 常用命令（统一用 pnpm）
 
 ```bash
+# 新人/新机器初始化（前提：opencode、pnpm 已装）
+pnpm init:env      # 检查依赖 → npx ctx7 setup --opencode -y → pnpm sync:local
+SKIP_CTX7=1 pnpm init:env   # 已配好 Context7 时跳过该步
+
+# 发布到本机 OpenCode（~/.config/opencode，实体副本）
+pnpm sync:local             # 复制 agents/ 与 skills/* 到全局目录（交互确认替换）
+pnpm sync:local -- --yes    # 跳过确认（init:env 内部使用）
+pnpm sync:local -- --dry-run  # 只打印 rsync 计划，不改动
+pnpm sync:local -- --prune  # 额外删除全局 skills 中仓库已不存在的条目（慎用，会动外部 skill）
+
+# 校验与发布到 OpenViking（跨机器/团队）
 pnpm validate      # 校验 skills/ 下全部 skill（提交前必跑）
-pnpm sync          # 干跑：先校验，再打印将同步的目标，不写入
+pnpm sync          # 干跑：先校验，再打印将同步的 OpenViking 目标，不写入
 pnpm sync:apply    # 实际同步到个人私有 skills（默认）
 pnpm sync:shared   # 实际同步到团队共享根 viking://agent/skills
+
 pnpm agent:run <agent-name> "<prompt>"   # 用 standalone 服务端到端验证某个 agent
 ```
 
-- `pnpm sync*` 是**手动触发**，没有 pre-commit/CI 自动发布；只有内容稳定、经过评审的 skill 才 `sync:apply`/`sync:shared`。
-- 同步脚本先跑 `scripts/validate-skills.sh`（逐个 `ov skills validate`），任一失败即中止；同步用 `ov add-skill <dir> --wait -y`。
-- 共享目标 URI 可用环境变量 `OV_SHARED_PARENT` 覆盖；默认共享根为 `viking://agent/skills`（写入需相应权限，失败时改同步到私有空间并提示管理员）。
-- 也可绕过 pnpm 直接执行 `scripts/sync-openviking.sh [--apply] [--shared]`，但文档与日常操作以 pnpm 入口为准。
+### 两类「发布」不要混淆
+
+| 命令 | 目标 | 形态 | 用途 |
+|---|---|---|---|
+| `pnpm sync:local` | `~/.config/opencode/agents`、`.../skills` | 本机实体副本（rsync） | 当前机器所有项目立即可用，需 `/reload` |
+| `pnpm sync:apply` / `:shared` | OpenViking `viking://` skills | 服务端 skill | 跨机器、跨会话与团队共享，由 agent 检索加载 |
+
+- `sync:local` 的安全边界：agents 目录整体替换（旧目录先备份到 `~/.cache/nextech-dev-kit/backup/<时间戳>/`）；skills **逐项**复制，**不会删除** `browseros-neo` 等非本仓库条目，只有显式 `--prune` 才清理。
+- `sync:local` **不复制根 `AGENTS.md`**：`~/.config/opencode/AGENTS.md` 是全局协作指令（含 OpenViking 规则），覆盖它会让本仓库规则泄漏到所有项目。
+- `init:env` 调用 `npx -y ctx7@latest setup --opencode -y` 配置 Context7 MCP/规则；该命令幂等，认证（OAuth/key）由 ctx7 自行交互完成，脚本不接收、不硬编码任何 API key。
+- OpenViking 同步为**手动触发**，没有 pre-commit/CI 自动发布；只有稳定、经评审的 skill 才 `sync:apply`/`sync:shared`。同步先跑 `scripts/validate-skills.sh`（逐个 `ov skills validate`），任一失败即中止；用 `ov add-skill <dir> --wait -y`。
+- 共享目标 URI 可用 `OV_SHARED_PARENT` 覆盖；默认共享根 `viking://agent/skills`（写入需权限，失败则改同步私有空间）。
+- 也可绕过 pnpm 直接执行 `scripts/*.sh`，但文档与日常操作以 pnpm 入口为准。
 
 ## 团队既定协作流程（agent 必须遵守）
 
