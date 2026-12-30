@@ -10,6 +10,13 @@
 
 > 团队各业务项目（law-repay-collection、law-auto-gen、address-normalize-faas 等）的具体命令、架构、部署细节以各项目自己的 `AGENTS.md` 与可执行配置为准；本仓库只放跨项目通用规范，不复制项目私有细节。
 
+## Agents（自定义子代理）
+
+- 定义放在仓库 `agents/<name>.md`（入口文件名即 agent ID），模板等附属文件放 `agents/templates/`（非 `.md` 不会被当成 agent）。
+- 本机通过软链全局生效：`~/.config/opencode/agents -> <本仓库>/agents`，因此在任意目录启动 OpenCode 都能用到；团队其他成员 clone 后需各自建同样的软链（或在项目内放 `.opencode/agents/`）。
+- Markdown frontmatter 走 V2 schema：必填 `description`、`mode`（`primary` / `subagent` / `all`），`model` 用 `provider/model`；`permissions` 是 V2 有序数组，action 用 `read`/`edit`/`shell`/`webfetch`/`subagent` 等新名（旧 `write`/`bash`/`task` 已改名）。
+- 排障先看日志 `~/.local/share/opencode/log/opencode.log`，搜 `agent file skipped`；frontmatter 不合法时文件会被**静默跳过**（只留 WARN）。改完 agent 定义后，已运行的 TUI 会话需 `/reload` 或重启才能在 agent 选择器/子代理列表看到；命令行验证用 `opencode --standalone run --agent <name> "..."`。
+
 ## Skill 编写硬规则
 
 - 一个 skill 一个目录：`skills/<name>/SKILL.md`，配套文件放同级 `references/`、`scripts/`、`assets/`。
