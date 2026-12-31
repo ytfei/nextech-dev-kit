@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>签盾科技 · 电子签市场与产研投入系统动力学因果图（CLD）</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              950: '#071527',
+              900: '#0B1E36',
+              800: '#132C4D',
+              700: '#1B5E9E',
+              100: '#E8F1FA',
+              50: '#F3F6FA'
+            },
+            amberseal: {
+              600: '#B8711D',
+              500: '#D4882A',
+              100: '#FDF3E6',
+              50: '#FEF9F2'
+            }
+          },
+          fontFamily: {
+            sans: ['"Inter"', '"PingFang SC"', '"Microsoft YaHei"', '"Noto Sans CJK SC"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+    .cld-node { cursor: pointer; transition: opacity 0.2s ease, transform 0.2s ease; }
+    .cld-node.is-dim { opacity: 0.24; }
+    .cld-rect { transition: fill 0.2s ease, stroke 0.2s ease, stroke-width 0.2s ease; }
+    .cld-node:hover .cld-rect { stroke: #1B5E9E; stroke-width: 2; }
+    .cld-node.is-selected .cld-rect { fill: #E8F1FA; stroke: #1B5E9E; stroke-width: 2.5; }
+    .cld-edge { fill: none; stroke: #64748B; stroke-width: 1.8; stroke-linecap: round; transition: opacity 0.2s ease, stroke 0.2s ease, stroke-width 0.2s ease; cursor: pointer; }
+    .cld-edge.is-dim { opacity: 0.14; }
+    .cld-edge.is-pos { stroke: #059669; stroke-width: 2.6; }
+    .cld-edge.is-neg { stroke: #E11D48; stroke-width: 2.6; stroke-dasharray: 7 4; }
+    .cld-edge.is-animated { stroke-dasharray: 8 6; animation: flowDash 1.1s linear infinite; }
+    @keyframes flowDash {
+      to { stroke-dashoffset: -28; }
+    }
+    .cld-pol { transition: opacity 0.2s ease; pointer-events: none; }
+    .cld-pol.is-dim { opacity: 0.14; }
+    .loop-chip-svg { cursor: pointer; transition: opacity 0.2s ease; }
+    .loop-chip-svg.is-dim { opacity: 0.24; }
+    .loop-chip-svg.is-active rect { fill: #0B1E36; stroke: #D4882A; stroke-width: 1.8; }
+    .loop-chip-svg.is-active text { fill: #FFFFFF; }
+    input[type="range"] { accent-color: #1B5E9E; }
+  </style>
+</head>
+<body class="bg-navy-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-navy-900 text-amberseal-500 flex items-center justify-center shrink-0">
+          <i data-lucide="git-fork" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="font-bold text-navy-900 text-sm sm:text-base truncate">电子签系统动力学因果回路图（CLD）</div>
+          <div class="text-xs text-slate-500 hidden sm:block truncate">外部市场结构 × 六大产品线建设 × 内部产研重心投入动态推演</div>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0" aria-label="视图切换">
+        <button type="button" data-section="cld" class="nav-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-white text-navy-900 shadow-sm transition-all">
+          因果回路图
+        </button>
+        <button type="button" data-section="sim" class="nav-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 transition-all">
+          产研投入推演
+        </button>
+        <button type="button" data-section="matrix" class="nav-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 transition-all">
+          产品线生态位
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- ==================== SECTION 1: INTERACTIVE CLD ==================== -->
+    <section id="sec-cld" class="space-y-5">
+      <!-- Top Control Strip -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="因果回路筛选">
+          <span class="text-xs font-semibold text-slate-500 mr-1">聚焦回路：</span>
+          <button type="button" data-loop="all" class="loop-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition-all bg-navy-900 text-white border-navy-900">
+            全部全景
+          </button>
+          <button type="button" data-loop="r1" class="loop-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition-all bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50">
+            R1 底座复用飞轮 (+)
+          </button>
+          <button type="button" data-loop="r2" class="loop-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition-all bg-white text-blue-700 border-blue-200 hover:bg-blue-50">
+            R2 免注册网络转化 (+)
+          </button>
+          <button type="button" data-loop="b1" class="loop-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition-all bg-white text-rose-700 border-rose-200 hover:bg-rose-50">
+            B1 私有化定制稀释 (−)
+          </button>
+          <button type="button" data-loop="b2" class="loop-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition-all bg-white text-amberseal-600 border-amberseal-200 hover:bg-amberseal-50">
+            B2 信任门槛制衡 (+)
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3 text-xs text-slate-500 shrink-0 flex-wrap">
+          <span class="inline-flex items-center gap-1"><span class="w-4 h-0.5 bg-emerald-600 inline-block"></span> 同向促进 (+)</span>
+          <span class="inline-flex items-center gap-1"><span class="w-4 h-0.5 border-t-2 border-dashed border-rose-600 inline-block"></span> 反向抑制 (−)</span>
+          <span class="inline-flex items-center gap-1 font-mono font-bold text-slate-700">|| <span class="font-sans font-normal text-slate-500">时间延迟</span></span>
+          <button type="button" id="toggle-anim-btn" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium">
+            流动动画：开
+          </button>
+        </div>
+      </div>
+
+      <!-- Diagram + Inspector Grid -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <!-- SVG Causal Loop Canvas -->
+        <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5 overflow-x-auto">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">点击任意节点、因果链或回路徽章查看深度拆解</span>
+            <span id="active-status-pill" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-navy-100 text-navy-700">当前：全局视角</span>
+          </div>
+
+          <svg id="cld-svg" viewBox="0 0 880 416" class="w-full min-w-[680px] h-auto block select-none" role="img" aria-label="电子签系统动力学因果回路图">
+            <defs>
+              <marker id="arr-neu" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">
+                <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+              <marker id="arr-pos" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">
+                <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#059669" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+              <marker id="arr-neg" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">
+                <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#E11D48" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+            </defs>
+
+            <!-- Subtle Zone Labels -->
+            <rect x="14" y="14" width="416" height="106" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-dasharray="4 4"/>
+            <text x="26" y="30" font-size="11" fill="#64748B" font-weight="600">外部市场与合规结构层</text>
+
+            <rect x="448" y="14" width="418" height="106" rx="16" fill="#EFF6FF" stroke="#BFDBFE" stroke-dasharray="4 4"/>
+            <text x="460" y="30" font-size="11" fill="#1B5E9E" font-weight="600">标准产品线与底座建设层</text>
+
+            <rect x="14" y="280" width="636" height="118" rx="16" fill="#FEFCE8" stroke="#FDE68A" stroke-dasharray="4 4"/>
+            <text x="26" y="388" font-size="11" fill="#B8711D" font-weight="600">内部团队重心投入与交付边界层</text>
+
+            <rect x="668" y="280" width="198" height="118" rx="16" fill="#ECFDF5" stroke="#A7F3D0" stroke-dasharray="4 4"/>
+            <text x="680" y="388" font-size="11" fill="#047857" font-weight="600">商业结果存量层</text>
+
+            <!-- ==================== CAUSAL EDGES (Zero Crossings) ==================== -->
+            <!-- E1: policy -> trust (+) -->
+            <line class="cld-edge" data-edge="e1" data-loops="b2,r1" data-pol="pos" x1="204" y1="74" x2="236" y2="74" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="b2,r1"><circle cx="220" cy="58" r="9" fill="#ECFDF5" stroke="#059669"/><text x="220" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text></g>
+
+            <!-- E2: trust -> platform (+) -->
+            <line class="cld-edge" data-edge="e2" data-loops="b2,r1" data-pol="pos" x1="422" y1="74" x2="454" y2="74" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="b2,r1"><circle cx="438" cy="58" r="9" fill="#ECFDF5" stroke="#059669"/><text x="438" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text></g>
+
+            <!-- E3: platform -> scale (+) -->
+            <line class="cld-edge" data-edge="e3" data-loops="r1" data-pol="pos" x1="640" y1="74" x2="672" y2="74" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="r1"><circle cx="656" cy="58" r="9" fill="#ECFDF5" stroke="#059669"/><text x="656" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text></g>
+
+            <!-- E4: policy -> priv (+) -->
+            <line class="cld-edge" data-edge="e4" data-loops="b1" data-pol="pos" x1="94" y1="114" x2="94" y2="290" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="b1"><circle cx="76" cy="202" r="9" fill="#ECFDF5" stroke="#059669"/><text x="76" y="206" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text></g>
+
+            <!-- E5: priv -> team (-) [routes cleanly below boundary? No: priv -> boundary is governance; let's connect priv -> team via bottom or priv -> boundary (-) & boundary -> team (+)!] -->
+            <!-- E5: priv -> boundary (-) (定制诉求冲击售前边界) -->
+            <line class="cld-edge" data-edge="e5" data-loops="b1" data-pol="neg" x1="204" y1="332" x2="236" y2="332" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="b1"><circle cx="220" cy="314" r="9" fill="#FFF1F2" stroke="#E11D48"/><text x="220" y="318" text-anchor="middle" font-size="12" font-weight="700" fill="#E11D48">−</text></g>
+
+            <!-- E6: boundary -> team (+) (严守边界保护标准产研投入) -->
+            <line class="cld-edge" data-edge="e6" data-loops="b1" data-pol="pos" x1="422" y1="332" x2="454" y2="332" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="b1"><circle cx="438" cy="314" r="9" fill="#ECFDF5" stroke="#059669"/><text x="438" y="318" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text></g>
+
+            <!-- E7: team -> platform (+) WITH DELAY || -->
+            <line class="cld-edge" data-edge="e7" data-loops="r1,b1" data-pol="pos" x1="550" y1="290" x2="550" y2="114" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="r1,b1">
+              <line x1="542" y1="226" x2="558" y2="226" stroke="#334155" stroke-width="2"/>
+              <line x1="542" y1="232" x2="558" y2="232" stroke="#334155" stroke-width="2"/>
+              <circle cx="570" cy="202" r="9" fill="#ECFDF5" stroke="#059669"/><text x="570" y="206" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text>
+            </g>
+
+            <!-- E8: platform -> priv (-) [底座模块化配置降低单客定制成本 — 破局杠杆!] -->
+            <path class="cld-edge" data-edge="e8" data-loops="b1" data-pol="neg" d="M 500 114 L 500 162 Q 500 178 484 178 L 154 178 Q 138 178 138 194 L 138 290" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="b1"><circle cx="318" cy="162" r="9" fill="#FFF1F2" stroke="#E11D48"/><text x="318" y="166" text-anchor="middle" font-size="12" font-weight="700" fill="#E11D48">−</text></g>
+
+            <!-- E9: platform -> trust (+) [全证据链司法采信强化信任门槛] -->
+            <path class="cld-edge" data-edge="e9" data-loops="b2" data-pol="pos" d="M 476 114 L 476 130 Q 476 142 464 142 L 344 142 Q 332 142 332 130 L 332 118" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="b2"><circle cx="404" cy="142" r="9" fill="#ECFDF5" stroke="#059669"/><text x="404" y="146" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text></g>
+
+            <!-- E10: trust -> boundary (+) [合规红线倒逼售前与需求边界清晰] -->
+            <line class="cld-edge" data-edge="e10" data-loops="b2" data-pol="pos" x1="332" y1="114" x2="332" y2="290" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="b2"><circle cx="314" cy="236" r="9" fill="#ECFDF5" stroke="#059669"/><text x="314" y="240" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text></g>
+
+            <!-- E11: scale -> market (+) -->
+            <line class="cld-edge" data-edge="e11" data-loops="r1,r2" data-pol="pos" x1="808" y1="114" x2="808" y2="290" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="r1,r2"><circle cx="828" cy="202" r="9" fill="#ECFDF5" stroke="#059669"/><text x="828" y="206" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text></g>
+
+            <!-- E12: market -> scale (+) [免注册签署网络转化飞轮 R2] -->
+            <line class="cld-edge" data-edge="e12" data-loops="r2" data-pol="pos" x1="728" y1="290" x2="728" y2="114" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="r2"><circle cx="710" cy="202" r="9" fill="#ECFDF5" stroke="#059669"/><text x="710" y="206" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text></g>
+
+            <!-- E13: market -> team (+) WITH DELAY || [续费营收反哺产研] -->
+            <line class="cld-edge" data-edge="e13" data-loops="r1" data-pol="pos" x1="678" y1="332" x2="646" y2="332" marker-end="url(#arr-neu)"/>
+            <g class="cld-pol" data-loops="r1">
+              <line x1="660" y1="324" x2="660" y2="340" stroke="#334155" stroke-width="2"/>
+              <line x1="666" y1="324" x2="666" y2="340" stroke="#334155" stroke-width="2"/>
+              <circle cx="662" cy="312" r="9" fill="#ECFDF5" stroke="#059669"/><text x="662" y="316" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">+</text>
+            </g>
+
+            <!-- ==================== LOOP BADGES ==================== -->
+            <g class="loop-chip-svg" data-badge="b1">
+              <rect x="174" y="218" width="112" height="28" rx="14" fill="#FFF1F2" stroke="#FDA4AF"/>
+              <text x="230" y="236" text-anchor="middle" font-size="11.5" font-weight="700" fill="#BE123C">B1 定制稀释 (−)</text>
+            </g>
+            <g class="loop-chip-svg" data-badge="b2">
+              <rect x="358" y="218" width="112" height="28" rx="14" fill="#FEF9F2" stroke="#FCD34D"/>
+              <text x="414" y="236" text-anchor="middle" font-size="11.5" font-weight="700" fill="#B8711D">B2 信任制衡 (+)</text>
+            </g>
+            <g class="loop-chip-svg" data-badge="r1">
+              <rect x="582" y="218" width="112" height="28" rx="14" fill="#ECFDF5" stroke="#6EE7B7"/>
+              <text x="638" y="236" text-anchor="middle" font-size="11.5" font-weight="700" fill="#047857">R1 底座飞轮 (+)</text>
+            </g>
+            <g class="loop-chip-svg" data-badge="r2">
+              <rect x="736" y="188" width="64" height="28" rx="14" fill="#EFF6FF" stroke="#93C5FD"/>
+              <text x="768" y="206" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1D4ED8">R2 转化</text>
+            </g>
+
+            <!-- ==================== 8 SYSTEM NODES ==================== -->
+            <g class="cld-node" data-node="policy" data-loops="b1,b2,r1">
+              <rect class="cld-rect" x="24" y="42" width="180" height="68" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.3"/>
+              <text x="114" y="69" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0B1E36">外部政策与互认新政</text>
+              <text x="114" y="90" text-anchor="middle" font-size="11" fill="#64748B">2025–2027 CA 跨区三重互认</text>
+            </g>
+
+            <g class="cld-node" data-node="trust" data-loops="b2,r1">
+              <rect class="cld-rect" x="242" y="42" width="180" height="68" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.3"/>
+              <text x="332" y="69" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0B1E36">司法信任与合规门槛</text>
+              <text x="332" y="90" text-anchor="middle" font-size="11" fill="#64748B">四要件 · 蚂蚁链/公证/公安</text>
+            </g>
+
+            <g class="cld-node" data-node="platform" data-loops="r1,b1,b2">
+              <rect class="cld-rect" x="460" y="42" width="180" height="68" rx="18" fill="#E8F1FA" stroke="#1B5E9E" stroke-width="2"/>
+              <text x="550" y="69" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0B1E36">全证据链共用底座</text>
+              <text x="550" y="90" text-anchor="middle" font-size="11" fill="#1B5E9E">实名 · 意愿 · 权限 · 10年存证</text>
+            </g>
+
+            <g class="cld-node" data-node="scale" data-loops="r1,r2">
+              <rect class="cld-rect" x="678" y="42" width="180" height="68" rx="18" fill="#FFFFFF" stroke="#1B5E9E" stroke-width="1.3"/>
+              <text x="768" y="69" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0B1E36">SaaS 与 API/集成规模化</text>
+              <text x="768" y="90" text-anchor="middle" font-size="11" fill="#64748B">免注册签署 · 业务系统回写</text>
+            </g>
+
+            <g class="cld-node" data-node="priv" data-loops="b1">
+              <rect class="cld-rect" x="24" y="296" width="180" height="68" rx="18" fill="#FFFFFF" stroke="#D4882A" stroke-width="1.3"/>
+              <text x="114" y="323" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0B1E36">大客私有化与 UKey 交付</text>
+              <text x="114" y="344" text-anchor="middle" font-size="11" fill="#64748B">原文不出外 · 弱网国密硬件</text>
+            </g>
+
+            <g class="cld-node" data-node="boundary" data-loops="b1,b2">
+              <rect class="cld-rect" x="242" y="296" width="180" height="68" rx="18" fill="#FFFFFF" stroke="#D4882A" stroke-width="1.3"/>
+              <text x="332" y="323" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0B1E36">售前与需求边界管控</text>
+              <text x="332" y="344" text-anchor="middle" font-size="11" fill="#64748B">压测/境外/五角色红线前置</text>
+            </g>
+
+            <g class="cld-node" data-node="team" data-loops="r1,b1">
+              <rect class="cld-rect" x="460" y="296" width="180" height="68" rx="18" fill="#FFFFFF" stroke="#D4882A" stroke-width="1.5"/>
+              <text x="550" y="323" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0B1E36">产研标准投入占比</text>
+              <text x="550" y="344" text-anchor="middle" font-size="11" fill="#64748B">架构抽象 vs 单客定制人力</text>
+            </g>
+
+            <g class="cld-node" data-node="market" data-loops="r1,r2">
+              <rect class="cld-rect" x="678" y="296" width="180" height="68" rx="18" fill="#ECFDF5" stroke="#059669" stroke-width="1.5"/>
+              <text x="768" y="323" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0B1E36">市场渗透与续费口碑</text>
+              <text x="768" y="344" text-anchor="middle" font-size="11" fill="#047857">按份复购 · 年费 · 标杆案例</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Right Inspector Panel -->
+        <aside class="xl:col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <span id="insp-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-navy-900 text-white">全局动力学摘要</span>
+            <button type="button" id="insp-reset-btn" class="text-xs text-navy-700 hover:underline font-medium">回到全局</button>
+          </div>
+          <h2 id="insp-title" class="text-lg font-bold text-navy-900 leading-snug">三条主回路决定电子签的长期壁垒</h2>
+          <p id="insp-desc" class="text-sm text-slate-600 leading-relaxed">
+            电子签不是单纯拼前端功能的软件，而是“国家互认政策 × 司法全证据链底座 × 规模化网络转化 × 政企交付边界”四股力量耦合的复杂系统。
+          </p>
+
+          <div id="insp-meta" class="space-y-3 pt-3 border-t border-slate-100">
+            <!-- Populated by JS -->
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2: STRATEGY SIMULATOR ==================== -->
+    <section id="sec-sim" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 sm:p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+          <div>
+            <div class="inline-flex items-center gap-1.5 text-xs font-semibold text-amberseal-600 bg-amberseal-100 px-2.5 py-0.5 rounded-full mb-1.5">
+              系统动力学定性趋势推演（0–100 归一化指数）
+            </div>
+            <h2 class="text-lg sm:text-xl font-bold text-navy-900">内部团队重心投入 × 3 年（12 季度）动态演化模拟</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">调节研发投入配比、售前边界管控与政策红利强度，观察 R1 飞轮与 B1 定制稀释回路的此消彼长</p>
+          </div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <button type="button" data-preset="balanced" class="preset-btn px-3 py-1.5 rounded-xl border border-navy-700 bg-navy-900 text-white text-xs font-semibold">推荐均衡配置</button>
+            <button type="button" data-preset="custom_trap" class="preset-btn px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold">陷入定制泥潭 (B1)</button>
+            <button type="button" data-preset="platform_first" class="preset-btn px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 text-xs font-semibold">重仓底座生态 (R1+R2)</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Sliders & Diagnosis -->
+          <div class="lg:col-span-5 space-y-4">
+            <div class="p-4 rounded-xl bg-navy-50 border border-slate-200/80 space-y-4">
+              <div>
+                <div class="flex justify-between text-xs sm:text-sm font-semibold text-navy-900 mb-1">
+                  <label for="sl-rd">标准产研投入占比（底座 + SaaS/API）</label>
+                  <span id="val-rd" class="text-navy-700 font-mono">62%</span>
+                </div>
+                <input id="sl-rd" type="range" min="20" max="85" step="1" value="62" class="w-full" />
+                <div class="flex justify-between text-[11px] text-slate-400 mt-0.5">
+                  <span>20%（偏项目外包）</span><span>剩余 <strong id="val-priv-share">38%</strong> 用于私有化/项目交付</span>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs sm:text-sm font-semibold text-navy-900 mb-1">
+                  <label for="sl-bound">售前与需求边界管控严格度</label>
+                  <span id="val-bound" class="text-navy-700 font-mono">7 / 10</span>
+                </div>
+                <input id="sl-bound" type="range" min="1" max="10" step="1" value="7" class="w-full" />
+                <div class="flex justify-between text-[11px] text-slate-400 mt-0.5">
+                  <span>1（无边界承诺）</span><span>10（严守配置化与压测红线）</span>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs sm:text-sm font-semibold text-navy-900 mb-1">
+                  <label for="sl-policy">外部互认政策红利强度</label>
+                  <span id="val-policy" class="text-navy-700 font-mono">8 / 10</span>
+                </div>
+                <input id="sl-policy" type="range" min="1" max="10" step="1" value="8" class="w-full" />
+                <div class="flex justify-between text-[11px] text-slate-400 mt-0.5">
+                  <span>1（温和推进）</span><span>10（2026–2027 强互认爆发）</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Diagnosis Card -->
+            <div id="sim-diagnosis" class="p-4 rounded-xl border bg-emerald-50/70 border-emerald-200 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">系统动力学诊断</span>
+                <span id="diag-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-700 text-white">R1 + R2 飞轮健康加速</span>
+              </div>
+              <p id="diag-text" class="text-xs sm:text-sm text-slate-700 leading-relaxed"></p>
+            </div>
+          </div>
+
+          <!-- Chart.js Trajectory -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="grid grid-cols-3 gap-3">
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div class="text-xs text-slate-500">第 12 季度底座复用指数</div>
+                <div id="kpi-base" class="text-2xl font-bold text-navy-700 mt-0.5 font-mono">--</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div class="text-xs text-slate-500">第 12 季度规模增长势能</div>
+                <div id="kpi-growth" class="text-2xl font-bold text-emerald-700 mt-0.5 font-mono">--</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div class="text-xs text-slate-500">第 12 季度定制过载风险</div>
+                <div id="kpi-risk" class="text-2xl font-bold text-rose-600 mt-0.5 font-mono">--</div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl border border-slate-200/80 bg-white">
+              <div class="relative h-72">
+                <canvas id="sd-chart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3: PRODUCT MATRIX & LEVERAGE ==================== -->
+    <section id="sec-matrix" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 sm:p-6">
+        <h2 class="text-lg sm:text-xl font-bold text-navy-900 mb-1">签盾六大产品线在系统动力学中的战略生态位</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mb-5">明确每条产品线负责推动哪条回路，避免团队内部资源互相内耗</p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200">
+            <div class="text-xs font-bold text-navy-700 mb-1">最高杠杆点 · R1 / B2 核心</div>
+            <h3 class="font-bold text-navy-900 text-base">全证据链底层 + 电子数据存证平台</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">统一沉淀实名核验、意愿认证、五角色权限与 10 年独立 Hash 存证链。与业务系统解耦部署，既筑牢全线司法采信壁垒，又可面向音视频/日志/设计稿按次独立变现。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
+            <div class="text-xs font-bold text-emerald-700 mb-1">网络转化引擎 · R2 主力</div>
+            <h3 class="font-bold text-navy-900 text-base">签盾电子合同签约平台（SaaS）</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">死磕免注册 H5/小程序签署体验、5 份免费试用转化、批量发起（上限 500 主体）与集团账户统一付费；坚决保持多租户标准化，靠按份复购放大毛利。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200">
+            <div class="text-xs font-bold text-indigo-700 mb-1">高黏性留存引擎 · R1 主力</div>
+            <h3 class="font-bold text-navy-900 text-base">签盾开放平台（API / SDK）</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">以 7 种语言 SDK 嵌入 ERP/SRM/TMS/OA 消除审批断点，锁定高频核心业务流。产研重心放在高并发压测、限流幂等、回调补发与主动查询兜底。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-teal-50/70 border border-teal-200">
+            <div class="text-xs font-bold text-teal-700 mb-1">办公生态抓手 · R1 轻集成</div>
+            <h3 class="font-bold text-navy-900 text-base">签盾集成中心</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">预置打通钉钉、企微、飞书与 CRM，靠组织架构一键同步与合同/用印双审批流灵活配置，帮助无自研团队的企业零门槛落地。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-amberseal-50 border border-amberseal-200">
+            <div class="text-xs font-bold text-amberseal-600 mb-1">垂直刚需现金流 · 向下渗透</div>
+            <h3 class="font-bold text-navy-900 text-base">签盾 UKey 电子章</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">用检测、教育、村居、设计院等细分版本切入私钥不上云与弱网单方高频场景，年费不限量建立稳定现金流，并向上自然转化平台版与云端存证。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-rose-50/60 border border-rose-200">
+            <div class="text-xs font-bold text-rose-700 mb-1">标杆与大额现金流 · B1 破局关键</div>
+            <h3 class="font-bold text-navy-900 text-base">电子合同签约管理系统（私有化）</h3>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">承接政企“原文私钥不出外”刚需。严守“授权费 + 年运维 + 接口费”报价口径，通过将子公司印章隔离与双 CA 模式配置化，避免核心研发被拖入驻场泥潭。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200/80 mt-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div>浙江签盾科技有限公司 · 系统动力学战略推演与产研认知工具</div>
+      <div>业务事实依据：《签盾产品统一对外规范用词20261215.docx》（p.1–36）</div>
+    </div>
+  </footer>
+
+  <script>
+    // ==================== CLD DATA ====================
+    const LOOP_DETAILS = {
+      all: {
+        badge: '全局动力学摘要',
+        title: '三条主回路决定电子签的长期壁垒',
+        desc: '外部互认政策（2025–2027）释放政企增量并抬高信任门槛；公司能否跑通“高毛利平台增长”，取决于 R1 底座复用与 R2 网络转化的正向复利能否跑赢 B1 私有化定制对研发人力的稀释。',
+        bullets: [
+          ['核心杠杆点', '把大客共性诉求（子公司隔离、双审批流、热补丁）沉淀进全证据链底座，让私有化变成“配置”而非“重做”。'],
+          ['内部红线', '严守售前与需求边界（压测前不承诺无限并发、境外签约单独评估、五角色权责分离），保护标准产研带宽。'],
+          ['产品升级漏斗', 'UKey 切入垂直刚需 → SaaS/集成中心放大份数与网络转化 → API/私有化锁定大中客核心业务流。']
+        ]
+      },
+      r1: {
+        badge: 'R1 增强回路 (+)',
+        title: '底座复用与规模化增长飞轮',
+        desc: '产研标准投入占比提高 →（经架构沉淀延迟 ||）强化全证据链共用底座 → 同步加速 SaaS、API 开放平台与集成中心规模化 → 提升市场渗透与按份续费 →（经回款延迟 ||）反哺标准产研预算。',
+        bullets: [
+          ['关键延迟（||）', '底座抽象投入往往滞后 1–2 个季度才体现在交付提效与续费增长上，短期易被急单挤压。'],
+          ['覆盖产品线', '全证据链底座、电子数据存证平台、SaaS 平台、开放平台 API/SDK、集成中心。'],
+          ['产研重心', '统一实名/意愿/模板/回调兜底/存证解耦，让一次研发投入复用到全部六条产品线。']
+        ]
+      },
+      r2: {
+        badge: 'R2 增强回路 (+)',
+        title: '外部对手方免注册网络转化飞轮',
+        desc: 'SaaS 与 API 高频外发合同 → 外部员工、租客、供应商通过短信 H5/小程序免注册完成极速签署 → 形成零获客成本的产品信任体验 → 自然转化为新企业注册与 5 份免费试用客户。',
+        bullets: [
+          ['为什么独特', '电子签天然具有双边/多边传播属性，每一份发出的合同都是一次自带背书的产品触达。'],
+          ['转化瓶颈', '若 C 端/对手方移动端阅读卡顿、认证步骤繁琐或附件提示不清，会直接打断网络飞轮。'],
+          ['产研重心', '极致打磨免注册 H5 签署体验、一键催签、手绘章与 5 份试用首单引导。']
+        ]
+      },
+      b1: {
+        badge: 'B1 调节回路 (−)',
+        title: '大客私有化定制稀释回路与破局杠杆',
+        desc: '强监管政企需求推动大客私有化与 UKey 交付增长 → 若售前边界失守，非标定制与驻场运维将严重挤占标准产研投入（−） → 底座抽象停滞 → 后续项目交付更重。',
+        bullets: [
+          ['破局杠杆（−）', '图中从“全证据链底座”折返指向“大客私有化”的负向链路：底座配置化能力越强，单项目定制工作量越低。'],
+          ['售前防火墙', '坚持“软件授权费 + 年度运维服务费 + 接口单独计费”，大版本升级走停机与回滚预案，杜绝免费无底洞承诺。'],
+          ['对应产品线', '电子合同签约管理系统（私有云/混合云/物理机）、UKey 电子章（细分行业版）。']
+        ]
+      },
+      b2: {
+        badge: 'B2 信任制衡回路 (+)',
+        title: '政策互认与全证据链司法信任壁垒',
+        desc: '外部政策要求 API/算法/存证三重互认 → 抬高司法信任与合规门槛 → 倒逼厂商直连公安、工商、蚂蚁链、互联网公证处与 CA → 形成低价纯工具厂商难以复制的护城河，并反过来强化售前合规边界。',
+        bullets: [
+          ['政策窗口', '2025 年底 80% 以上地市交易平台 CA 跨区互认，2026 年修订办法明确三重互认，2027 年建成统一数字身份体系。'],
+          ['差异化价值', '避开 SaaS 单份低价血战，用“10 年独立存证 + 一键出公证书 + 五角色防越权”建立高信任溢价。'],
+          ['产研红线', '严格区分存证报告与法定公证书，严守《电子签名法》可靠签名四要件。']
+        ]
+      }
+    };
+
+    const NODE_DETAILS = {
+      policy: {
+        badge: '外部市场结构',
+        title: '外部政策与互认新政（2025–2027）',
+        desc: '工信部 2026 年修订《电子认证服务管理办法》明确政企 API、密码算法、存证格式三重互认；2025–2027 国家加速公共资源交易 CA 跨区互认，全面打开政企增量空间。',
+        bullets: [['上游影响', '直接推高行业合规门槛，并持续释放政府与国央企私有化改造需求。'], ['签盾优势', '已对接公安、工商、法院、仲裁、公证处、蚂蚁链与各 CA 机构，天然卡位合规红利。']]
+      },
+      trust: {
+        badge: '外部市场结构',
+        title: '司法信任与合规门槛',
+        desc: '电子签客户最终买的不是“在 PDF 上贴图”，而是纠纷发生时法院与公证处能否采信。四要件合规与全证据链是跳出低价同质化内卷的根本护城河。',
+        bullets: [['关键底线', '主体专有、唯一控制（真实意愿）、签名防篡、原文防篡。'], ['产研联动', '倒逼售前和产品在附件效力、五角色权责分离上守住边界。']]
+      },
+      platform: {
+        badge: '最高系统杠杆',
+        title: '全证据链共用底座',
+        desc: '六大产品线共享的核心引擎：覆盖个人/企业 5 种认证路径、人脸/短信/密码意愿核验、五角色权限隔离、附件合并骑缝签策略，以及与业务解耦的 10 年独立存证链。',
+        bullets: [['向上赋能', '直接决定 SaaS、API 开放平台与集成中心的功能迭代速度与高并发稳定性。'], ['向下破局', '通过参数配置化承接私有化多级隔离，从源头削弱 B1 定制消耗。']]
+      },
+      scale: {
+        badge: '规模化产品线',
+        title: 'SaaS 与 API/集成规模化',
+        desc: '包含 SaaS 签约平台、开放平台（7 种语言 SDK）与集成中心（钉钉/企微/飞书/CRM）。负责以低边际成本放大签署份数、消除企业审批断点，并驱动 R2 免注册网络转化。',
+        bullets: [['关键边界', 'SaaS 模板静态预绑印章；API 模板动态传章；单合同上限 20 主体、批量上限 500 主体。'], ['研发重点', '回调失败自动重试补发 + 主动查询兜底 + 压测限流幂等。']]
+      },
+      priv: {
+        badge: '标杆与刚需产线',
+        title: '大客私有化与 UKey 交付',
+        desc: '覆盖私有化签约管理系统（私有云/混合云/物理机）与 UKey 硬件电子章（通用/教育/村居/检测/发文/平台版），承接“原文私钥不出外”与弱网高频单方签刚需。',
+        bullets: [['商业价值', '客单价高、现金流稳、行业标杆效应强。'], ['风险警惕', '避免核心研发长期陷在单客非标定制与驻场救火中，需通过标准运维包与配置化控成本。']]
+      },
+      boundary: {
+        badge: '内部治理阀门',
+        title: '售前与需求边界管控',
+        desc: '连接外部市场与内部研发的“减压阀”。通过统一对外口径、清晰收费边界与需求评审红线，阻断无边界承诺对标准产研节奏的冲击。',
+        bullets: [['核心规则', '未压测不承诺无限并发；境外签约单独评估；明确合同审批与用印审批可拆合。'], ['业务收益', '减少项目返工与烂尾风险，直接提升标准产研有效投入比。']]
+      },
+      team: {
+        badge: '内部重心投入',
+        title: '产研标准投入占比',
+        desc: '管理层最核心的资源配置变量：决定研发带宽究竟是投向“全证据链底座与标准产品复用（R1）”，还是被消耗在“一次性的私有化定制与救火（B1）”。',
+        bullets: [['延迟效应', '投入底座存在时间延迟（||），需要管理层顶住短期定制压力保持战略定力。'], ['建议动作', '设立底座研发保护红线，大客定制必须先评估能否抽象为可配置能力。']]
+      },
+      market: {
+        badge: '商业结果存量',
+        title: '市场渗透与续费口碑',
+        desc: '由 SaaS/API/存证按份按次复购、UKey 年费续约与私有化年度运维共同构成的可持续营收盘，同时通过 14 大核心行业标杆沉淀反哺品牌势能。',
+        bullets: [['正向飞轮', '既为产研提供持续预算（R1），又通过海量外发合同驱动外部对手方免注册转化（R2）。']]
+      }
+    };
+
+    // ==================== STATE ====================
+    const state = {
+      section: 'cld',
+      activeLoop: 'all',
+      selectedNode: null,
+      animateFlow: true,
+      rdPct: 62,
+      boundary: 7,
+      policy: 8
+    };
+
+    let sdChart = null;
+
+    // ==================== RENDER CLD ====================
+    function renderCLD() {
+      // Loop Buttons
+      document.querySelectorAll('.loop-btn').forEach(btn => {
+        const isAct = !state.selectedNode && btn.dataset.loop === state.activeLoop;
+        if (isAct) {
+          btn.className = 'loop-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition-all bg-navy-900 text-white border-navy-900 shadow-sm';
+        } else {
+          const map = {
+            all: 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50',
+            r1: 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50',
+            r2: 'bg-white text-blue-700 border-blue-200 hover:bg-blue-50',
+            b1: 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50',
+            b2: 'bg-white text-amberseal-600 border-amberseal-200 hover:bg-amberseal-50'
+          };
+          btn.className = `loop-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${map[btn.dataset.loop]}`;
+        }
+      });
+
+      // SVG Loop Badges
+      document.querySelectorAll('.loop-chip-svg').forEach(b => {
+        const id = b.dataset.badge;
+        const active = !state.selectedNode && state.activeLoop === id;
+        const dim = state.selectedNode ? true : (state.activeLoop !== 'all' && state.activeLoop !== id);
+        b.classList.toggle('is-active', active);
+        b.classList.toggle('is-dim', dim);
+      });
+
+      // SVG Nodes
+      document.querySelectorAll('.cld-node').forEach(n => {
+        const id = n.dataset.node;
+        const loops = (n.dataset.loops || '').split(',');
+        const sel = state.selectedNode === id;
+        const inLoop = state.activeLoop === 'all' || loops.includes(state.activeLoop);
+        n.classList.toggle('is-selected', sel);
+        n.classList.toggle('is-dim', state.selectedNode ? !sel : !inLoop);
+      });
+
+      // SVG Edges
+      document.querySelectorAll('.cld-edge').forEach(e => {
+        const loops = (e.dataset.loops || '').split(',');
+        const pol = e.dataset.pol;
+        const show = !state.selectedNode && (state.activeLoop === 'all' || loops.includes(state.activeLoop));
+        const hi = !state.selectedNode && state.activeLoop !== 'all' && loops.includes(state.activeLoop);
+        e.classList.toggle('is-dim', !show);
+        e.classList.toggle('is-pos', hi && pol === 'pos');
+        e.classList.toggle('is-neg', hi && pol === 'neg');
+        e.classList.toggle('is-animated', state.animateFlow && (hi || (state.activeLoop === 'all' && !state.selectedNode)));
+        e.setAttribute('marker-end', hi ? (pol === 'pos' ? 'url(#arr-pos)' : 'url(#arr-neg)') : 'url(#arr-neu)');
+      });
+
+      // Polarity Markers
+      document.querySelectorAll('.cld-pol').forEach(p => {
+        const loops = (p.dataset.loops || '').split(',');
+        const show = !state.selectedNode && (state.activeLoop === 'all' || loops.includes(state.activeLoop));
+        p.classList.toggle('is-dim', !show);
+      });
+
+      // Inspector Panel
+      const data = state.selectedNode ? NODE_DETAILS[state.selectedNode] : LOOP_DETAILS[state.activeLoop];
+      document.getElementById('insp-badge').textContent = data.badge;
+      document.getElementById('insp-title').textContent = data.title;
+      document.getElementById('insp-desc').textContent = data.desc;
+      document.getElementById('active-status-pill').textContent = state.selectedNode
+        ? `节点：${data.title}`
+        : `当前：${data.badge}`;
+
+      document.getElementById('insp-meta').innerHTML = data.bullets.map(([k, v]) => `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+          <div class="text-xs font-bold text-navy-900 mb-0.5">${k}</div>
+          <p class="text-xs text-slate-600 leading-relaxed">${v}</p>
+        </div>
+      `).join('');
+    }
+
+    // ==================== SYSTEM DYNAMICS SIMULATOR ====================
+    function runSimulation() {
+      const rd = state.rdPct / 100;       // 0.20 .. 0.85
+      const bound = state.boundary / 10;  // 0.1 .. 1.0
+      const pol = state.policy / 10;      // 0.1 .. 1.0
+
+      const labels = [];
+      const baseSeries = [];
+      const growthSeries = [];
+      const riskSeries = [];
+
+      let base = 42;
+      let growth = 35;
+      let risk = 48;
+
+      for (let q = 1; q <= 12; q++) {
+        labels.push(`Q${q}`);
+        // Conceptual SD difference equations (bounded 5..98):
+        // 1. Base improves with standard R&D and boundary protection, dragged by high risk
+        const baseDelta = (rd * 10.5 + bound * 3.8 - (risk / 100) * 5.2 - 3.6);
+        base = Math.max(8, Math.min(98, base + baseDelta * 0.55));
+
+        // 2. Risk rises when custom delivery pressure (1 - rd) + policy demand outstrips boundary & base
+        const customPressure = (1 - rd) * 14 + pol * 4.5;
+        const mitigation = bound * 7.5 + (base / 100) * 6.5;
+        const riskDelta = customPressure - mitigation;
+        risk = Math.max(8, Math.min(96, risk + riskDelta * 0.45));
+
+        // 3. Scalable growth driven by base reuse (R1) + network effect (R2) + policy, dampened by risk
+        const growthDelta = (base / 100) * 7.2 + pol * 3.2 + (growth / 100) * 2.1 - (risk / 100) * 4.5 - 2.2;
+        growth = Math.max(10, Math.min(98, growth + growthDelta * 0.58));
+
+        baseSeries.push(Math.round(base));
+        growthSeries.push(Math.round(growth));
+        riskSeries.push(Math.round(risk));
+      }
+
+      const lastBase = baseSeries[11];
+      const lastGrowth = growthSeries[11];
+      const lastRisk = riskSeries[11];
+
+      document.getElementById('val-rd').textContent = `${state.rdPct}%`;
+      document.getElementById('val-priv-share').textContent = `${100 - state.rdPct}%`;
+      document.getElementById('val-bound').textContent = `${state.boundary} / 10`;
+      document.getElementById('val-policy').textContent = `${state.policy} / 10`;
+
+      document.getElementById('kpi-base').textContent = lastBase;
+      document.getElementById('kpi-growth').textContent = lastGrowth;
+      document.getElementById('kpi-risk').textContent = lastRisk;
+
+      // Dynamic Diagnosis
+      const diagBox = document.getElementById('sim-diagnosis');
+      const diagBadge = document.getElementById('diag-badge');
+      const diagText = document.getElementById('diag-text');
+
+      if (lastRisk >= 68) {
+        diagBox.className = 'p-4 rounded-xl border bg-rose-50/80 border-rose-200 space-y-2';
+        diagBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-600 text-white';
+        diagBadge.textContent = '警惕：B1 定制泥潭主导';
+        diagText.textContent = '标准产研占比偏低或售前边界偏松，私有化定制与驻场交付持续抽干研发人力，导致全证据链底座抽象停滞，第 12 季度交付过载风险高企，R1 飞轮难以启动。建议提升底座研发占比至 55%+ 并收紧定制边界。';
+      } else if (lastGrowth >= 72 && lastBase >= 70) {
+        diagBox.className = 'p-4 rounded-xl border bg-emerald-50/80 border-emerald-200 space-y-2';
+        diagBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-700 text-white';
+        diagBadge.textContent = 'R1 + R2 双飞轮健康加速';
+        diagText.textContent = '高比例标准产研投入配合严格的售前边界，使全证据链底座持续复用并消化政企私有化配置需求；随着 2025–2027 互认政策释放，SaaS 免注册转化与 API 嵌入式留存形成复利增长。';
+      } else {
+        diagBox.className = 'p-4 rounded-xl border bg-amberseal-50 border-amberseal-200 space-y-2';
+        diagBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-amberseal-600 text-white';
+        diagBadge.textContent = '稳态拉锯：需强化底座杠杆';
+        diagText.textContent = '系统处于 R1 复用飞轮与 B1 定制消耗的拉锯平衡区。短期现金流可控，但规模化增长斜率尚未完全打开；建议通过“底座配置化替代单客定制”进一步释放研发带宽。';
+      }
+
+      if (sdChart) {
+        sdChart.data.labels = labels;
+        sdChart.data.datasets[0].data = baseSeries;
+        sdChart.data.datasets[1].data = growthSeries;
+        sdChart.data.datasets[2].data = riskSeries;
+        sdChart.update();
+      } else {
+        const ctx = document.getElementById('sd-chart').getContext('2d');
+        sdChart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: '底座复用与产品力指数',
+                data: baseSeries,
+                borderColor: '#1B5E9E',
+                backgroundColor: 'rgba(27, 94, 158, 0.08)',
+                borderWidth: 2.5,
+                tension: 0.35,
+                fill: true,
+                pointRadius: 3
+              },
+              {
+                label: '规模化高毛利增长势能',
+                data: growthSeries,
+                borderColor: '#059669',
+                backgroundColor: 'rgba(5, 150, 105, 0.06)',
+                borderWidth: 2.5,
+                tension: 0.35,
+                fill: false,
+                pointRadius: 3
+              },
+              {
+                label: '定制交付过载风险指数',
+                data: riskSeries,
+                borderColor: '#E11D48',
+                borderDash: [6, 4],
+                borderWidth: 2.2,
+                tension: 0.35,
+                fill: false,
+                pointRadius: 3
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                position: 'top',
+                labels: { usePointStyle: true, boxWidth: 8, font: { size: 12 } }
+              }
+            },
+            scales: {
+              y: {
+                min: 0,
+                max: 100,
+                grid: { color: '#F1F5F9' },
+                ticks: { font: { size: 11 } }
+              },
+              x: {
+                grid: { display: false },
+                ticks: { font: { size: 11 } }
+              }
+            }
+          }
+        });
+      }
+    }
+
+    // ==================== NAVIGATION & EVENTS ====================
+    function switchSection(sec) {
+      state.section = sec;
+      ['cld', 'sim', 'matrix'].forEach(s => {
+        document.getElementById(`sec-${s}`).classList.toggle('hidden', s !== sec);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.section === sec;
+        btn.className = `nav-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
+          active ? 'bg-white text-navy-900 shadow-sm' : 'text-slate-600 hover:text-navy-900'
+        }`;
+      });
+      if (sec === 'sim') {
+        runSimulation();
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      renderCLD();
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchSection(btn.dataset.section));
+      });
+
+      document.querySelectorAll('.loop-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeLoop = btn.dataset.loop;
+          state.selectedNode = null;
+          renderCLD();
+        });
+      });
+
+      document.querySelectorAll('.loop-chip-svg').forEach(b => {
+        b.addEventListener('click', () => {
+          state.activeLoop = (!state.selectedNode && state.activeLoop === b.dataset.badge) ? 'all' : b.dataset.badge;
+          state.selectedNode = null;
+          renderCLD();
+        });
+      });
+
+      document.querySelectorAll('.cld-node').forEach(n => {
+        n.addEventListener('click', () => {
+          state.selectedNode = state.selectedNode === n.dataset.node ? null : n.dataset.node;
+          renderCLD();
+        });
+      });
+
+      document.getElementById('insp-reset-btn').addEventListener('click', () => {
+        state.activeLoop = 'all';
+        state.selectedNode = null;
+        renderCLD();
+      });
+
+      document.getElementById('toggle-anim-btn').addEventListener('click', () => {
+        state.animateFlow = !state.animateFlow;
+        document.getElementById('toggle-anim-btn').textContent = `流动动画：${state.animateFlow ? '开' : '关'}`;
+        renderCLD();
+      });
+
+      // Simulator Sliders
+      document.getElementById('sl-rd').addEventListener('input', (e) => {
+        state.rdPct = Number(e.target.value);
+        runSimulation();
+      });
+      document.getElementById('sl-bound').addEventListener('input', (e) => {
+        state.boundary = Number(e.target.value);
+        runSimulation();
+      });
+      document.getElementById('sl-policy').addEventListener('input', (e) => {
+        state.policy = Number(e.target.value);
+        runSimulation();
+      });
+
+      // Presets
+      const PRESETS = {
+        balanced: { rdPct: 62, boundary: 7, policy: 8 },
+        custom_trap: { rdPct: 30, boundary: 3, policy: 8 },
+        platform_first: { rdPct: 78, boundary: 9, policy: 9 }
+      };
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = PRESETS[btn.dataset.preset];
+          if (!p) return;
+          state.rdPct = p.rdPct;
+          state.boundary = p.boundary;
+          state.policy = p.policy;
+          document.getElementById('sl-rd').value = p.rdPct;
+          document.getElementById('sl-bound').value = p.boundary;
+          document.getElementById('sl-policy').value = p.policy;
+          runSimulation();
+        });
+      });
+    });
+  </script>
+</body>
+</html>
