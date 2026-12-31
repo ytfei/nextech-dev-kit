@@ -9,7 +9,7 @@
     "init:env": "bash scripts/setup-dev-env.sh",
     "setup:drawio": "bash scripts/setup-drawio-skill.sh",
     "validate": "bash scripts/validate-skills.sh",
-    "test": "bash scripts/tests/sync-resources.test.sh",
+    "test": "for f in scripts/tests/*.test.sh; do echo \"== 运行 $f\"; bash \"$f\" || exit 1; done",
     "sync:local": "bash scripts/sync-local.sh",
     "sync": "bash scripts/sync-openviking.sh",
     "sync:team": "bash scripts/sync-openviking.sh --apply --team",

@@ -3,7 +3,7 @@
 # 前提：opencode、pnpm 已安装；本脚本只检查，不替你安装它们。
 #
 # 步骤：
-#   1. 检查 opencode / pnpm / node / rsync / ov（ov 仅 skill 校验需要，缺失给警告）
+#   1. 检查 opencode / pnpm / node / git / rsync / ov（ov 仅 skill 校验需要，缺失给警告）
 #   2. npx -y ctx7@latest setup --opencode -y
 #      配置 Context7 MCP 与规则；已配置时幂等跳过；认证由 ctx7 自行交互（OAuth/key）
 #   3. 安装/更新外部 skill drawio-skill（浅克隆上游 + rsync 到 OpenCode；失败硬中止）
@@ -39,6 +39,7 @@ echo "==> [1/4] 检查基础命令"
 check node
 check pnpm
 check opencode
+check git
 check rsync
 check ov optional
 

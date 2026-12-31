@@ -19,17 +19,19 @@ set -euo pipefail
 printf 'git %s\n' "$*" >> "$CALL_LOG"
 sub=""
 for a in "$@"; do
-  case "$a" in clone|fetch|rev-parse) sub="$a"; break ;; esac
+  case "$a" in clone|fetch|rev-parse|reset) sub="$a"; break ;; esac
 done
 case "$sub" in
   clone)
+    # 最后一个参数是目标目录
+    target="${!#}"
     if [ "${FAKE_GIT_FAIL:-0}" = "1" ]; then
+      # 模拟传输中断：已创建叶子目录并留下残文件，但没有有效 SKILL.md。
       echo "fake git clone failure" >&2
+      mkdir -p "$target"
+      printf 'partial\n' > "$target/.partial-marker"
       exit 18
     fi
-    # 最后一个参数是目标目录
-    for last in "$@"; do :; done
-    target="${!#}"
     mkdir -p "$target/skills/drawio-skill"
     printf '# drawio-skill\n' > "$target/skills/drawio-skill/SKILL.md"
     ;;
@@ -39,6 +41,12 @@ case "$sub" in
     ;;
   fetch)
     if [ "${FAKE_GIT_FAIL:-0}" = "1" ]; then exit 128; fi
+    ;;
+  reset)
+    # 模拟上游重构/源丢失：reset 后删除托管源里的 SKILL.md。
+    if [ "${FAKE_RESET_DELETE:-0}" = "1" ] && [ -n "${FAKE_SOURCE_SKILL:-}" ]; then
+      rm -f "$FAKE_SOURCE_SKILL"
+    fi
     ;;
   *) : ;;
 esac
@@ -116,6 +124,8 @@ run_case() {
   CALL_LOG="$CALL_LOG" \
   FAKE_GIT_FAIL="${CASE_GIT_FAIL:-0}" \
   FAKE_RSYNC_FAIL="${CASE_RSYNC_FAIL:-0}" \
+  FAKE_RESET_DELETE="${CASE_RESET_DELETE:-0}" \
+  FAKE_SOURCE_SKILL="$cache/skills/drawio-skill/SKILL.md" \
   PATH="$FAKE_BIN:$PATH" \
     bash "$SETUP_SCRIPT" "$@" > "$CASE_DIR/out" 2>&1
   CASE_RC=$?
@@ -182,6 +192,49 @@ CASE_SKIP=0 CASE_PRESET=none CASE_GIT_FAIL=0 CASE_RSYNC_FAIL=0
 run_case bad-arg --bogus
 [ "$CASE_RC" -eq 2 ] || fail "bad-arg rc=$CASE_RC"
 ok "未知参数退出 2"
+
+# 用例 8：update 分支 reset 后源 SKILL.md 丢失（模拟上游重构/TOCTOU），
+#         必须在 rsync --delete 前拒绝并保留目标已有文件。
+CASE_SKIP=0 CASE_PRESET=installed CASE_GIT_FAIL=0 CASE_RSYNC_FAIL=0 CASE_RESET_DELETE=1
+run_case missing-source
+[ "$CASE_RC" -ne 0 ] || fail "missing-source: expected non-zero"
+assert_contains "$CASE_DIR/out" "源不完整"
+# 守卫必须发生在 rsync 之前（不允许调用 rsync --delete 清空目标）。
+if [ -f "$CALL_LOG" ] && grep -Fq "rsync" "$CALL_LOG"; then
+  fail "missing-source: must not invoke rsync when source incomplete"
+fi
+grep -Fq "old installed copy" "$CASE_DIR/oc/skills/drawio-skill/SKILL.md" \
+  || fail "missing-source: 目标既有文件被破坏"
+ok "rsync 前校验源完整性，拒绝清空目标"
+
+# 用例 9：首次 clone 中断留下非空残留，重跑应把残留挪走后成功（幂等可恢复）。
+PART_DIR="$TEST_ROOT/partial-retry"
+PART_OC="$PART_DIR/oc"; PART_CACHE="$PART_DIR/cache"; PART_LOG="$PART_DIR/calls.log"
+mkdir -p "$PART_OC/skills"
+run_part() {
+  set +e
+  OPENCODE_CONFIG_DIR="$PART_OC" \
+  DRAWIO_CACHE_DIR="$PART_CACHE" \
+  CALL_LOG="$PART_LOG" \
+  FAKE_GIT_FAIL="$1" \
+  FAKE_RSYNC_FAIL=0 FAKE_RESET_DELETE=0 \
+  FAKE_SOURCE_SKILL="$PART_CACHE/skills/drawio-skill/SKILL.md" \
+  PATH="$FAKE_BIN:$PATH" \
+    bash "$SETUP_SCRIPT" > "$PART_DIR/out$2" 2>&1
+  PART_RC=$?
+  set -e
+}
+run_part 1 first
+[ "$PART_RC" -ne 0 ] || fail "partial-retry: 首次 clone 失败应非零"
+[ -f "$PART_CACHE/.partial-marker" ] || fail "partial-retry: 前置残留标记未建立"
+# 第二次：git 恢复正常，脚本应隔离残留目录并重新克隆成功。
+run_part 0 second
+[ "$PART_RC" -eq 0 ] || { cat "$PART_DIR/outsecond" >&2; fail "partial-retry: 重跑应成功"; }
+[ -f "$PART_OC/skills/drawio-skill/SKILL.md" ] || fail "partial-retry: 重跑后目标缺失"
+assert_contains "$PART_LOG" "clone"
+# 残留被挪到 .partial.<时间戳> 备份，而不是被盲目 rm -rf。
+ls -d "$PART_DIR"/cache.partial.* >/dev/null 2>&1 || fail "partial-retry: 残留目录应被备份挪走"
+ok "中断残留可在重跑时隔离并恢复成功"
 
 echo
 echo "ALL TESTS PASSED: $PASS_COUNT 个用例。"

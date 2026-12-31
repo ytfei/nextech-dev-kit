@@ -74,7 +74,13 @@ for cmd in git rsync; do
 done
 
 # 把缓存中的 skill 子目录实体同步到 OpenCode 技能目录（--delete 清除上游已删文件）。
+# 守卫：源缺 SKILL.md 时绝不执行 rsync --delete，否则空/残缺源会清空受管目标。
 sync_to_opencode() {
+  if [ ! -f "$SOURCE_SKILL/SKILL.md" ]; then
+    err "源不完整（缺少 $SOURCE_SKILL/SKILL.md），拒绝 rsync --delete 以防清空目标：$TARGET_DIR"
+    err "请检查上游仓库结构或缓存 $CACHE_DIR 后重试；目标目录保持不变。"
+    exit 1
+  fi
   mkdir -p "$OC_SKILLS_DIR"
   rsync -a --delete "$SOURCE_SKILL/" "$TARGET_DIR/"
 }
@@ -119,6 +125,13 @@ elif [ -f "$TARGET_SKILL" ]; then
   exit 1
 else
   # 全新安装：浅克隆到持久缓存，再同步 skill 子目录。
+  # 若上次克隆中断留下非空缓存（无有效 SKILL.md），git clone 会因目标已存在永久失败；
+  # 先把残留改名备份（不盲目 rm -rf），再重新克隆，保证可重复执行。
+  if [ -e "$CACHE_DIR" ]; then
+    backup="${CACHE_DIR}.partial.$(date +%Y%m%d%H%M%S)"
+    log "==> 发现未完成的克隆残留，备份到 $backup 后重试"
+    mv "$CACHE_DIR" "$backup"
+  fi
   log "==> 未安装，浅克隆上游仓库（--depth 1 --filter=blob:none）"
   mkdir -p "$(dirname "$CACHE_DIR")"
   git clone --depth 1 --filter=blob:none "$REPO_URL" "$CACHE_DIR"
