@@ -97,11 +97,17 @@ awk '
   || fail "source-dissector first shell rule must be resource '*' allow"
 assert_rule "$SOURCE_AGENT" "external_directory" '"*"' "deny"
 assert_rule "$SOURCE_AGENT" "external_directory" '"$HOME/.config/opencode/skills/opensource-source-dissector/*"' "allow"
-assert_rule "$SOURCE_AGENT" "webfetch" '"*"' "ask"
-assert_rule "$SOURCE_AGENT" "websearch" '"*"' "ask"
-for perm in "curl *" "wget *" "ssh *" "scp *" "git clone *" "git fetch *" "git pull *" "git push *" "brew *" "npm *" "pnpm *" "pip *" "uv *" "sudo *" "chmod *" "security *" "rm -rf *"; do
+assert_rule "$SOURCE_AGENT" "webfetch" '"*"' "allow"
+assert_rule "$SOURCE_AGENT" "websearch" '"*"' "allow"
+for perm in "security *" "sudo *" "su *" "doas *" "rm -rf *" "rm -fr *" "dd *" "diskutil *" "mkfs*" "shutdown *" "reboot *"; do
   assert_rule "$SOURCE_AGENT" "shell" "\"$perm\"" "ask" \
-    || fail "source-dissector must ask for shell rule '$perm'"
+    || fail "source-dissector must ask for dangerous shell rule '$perm'"
+done
+# 网络与 git 操作不要逐一设为 ask，默认放行。
+for perm in "curl *" "wget *" "ssh *" "git clone *" "git push *" "brew *" "npm *" "pnpm *" "pip *" "uv *"; do
+  if grep -Fq "resource: \"$perm\"" "$SOURCE_AGENT"; then
+    fail "source-dissector should not keep granular ask rule for '$perm'"
+  fi
 done
 contains "$DIAGRAM_AGENT" "python3 *"
 contains "$DIAGRAM_AGENT" "*/drawio *"

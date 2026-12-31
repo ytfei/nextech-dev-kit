@@ -20,10 +20,10 @@ permissions:
     effect: allow
   - action: webfetch
     resource: "*"
-    effect: ask
+    effect: allow
   - action: websearch
     resource: "*"
-    effect: ask
+    effect: allow
   - action: edit
     resource: "*"
     effect: deny
@@ -37,136 +37,13 @@ permissions:
   - action: external_directory
     resource: "$HOME/.config/opencode/skills/opensource-source-dissector/*"
     effect: allow
-  # 常用命令默认自动放行（ls/grep/cat/find/git status 等）；网络与安全相关命令在下方单独改为 ask。
+  # 常用命令、当前目录操作、网络与 git 默认放行；仅保留少量高风险安全操作需要授权。
   - action: shell
     resource: "*"
     effect: allow
-  # ---- 网络访问（ask）----
   - action: shell
-    resource: "curl *"
+    resource: "security *"
     effect: ask
-  - action: shell
-    resource: "wget *"
-    effect: ask
-  - action: shell
-    resource: "http *"
-    effect: ask
-  - action: shell
-    resource: "https *"
-    effect: ask
-  - action: shell
-    resource: "nc *"
-    effect: ask
-  - action: shell
-    resource: "ncat *"
-    effect: ask
-  - action: shell
-    resource: "netcat *"
-    effect: ask
-  - action: shell
-    resource: "socat *"
-    effect: ask
-  - action: shell
-    resource: "ssh *"
-    effect: ask
-  - action: shell
-    resource: "scp *"
-    effect: ask
-  - action: shell
-    resource: "sftp *"
-    effect: ask
-  - action: shell
-    resource: "rsync *"
-    effect: ask
-  - action: shell
-    resource: "ftp *"
-    effect: ask
-  - action: shell
-    resource: "telnet *"
-    effect: ask
-  - action: shell
-    resource: "ping *"
-    effect: ask
-  - action: shell
-    resource: "dig *"
-    effect: ask
-  - action: shell
-    resource: "nslookup *"
-    effect: ask
-  - action: shell
-    resource: "traceroute *"
-    effect: ask
-  - action: shell
-    resource: "git clone *"
-    effect: ask
-  - action: shell
-    resource: "git fetch *"
-    effect: ask
-  - action: shell
-    resource: "git pull *"
-    effect: ask
-  - action: shell
-    resource: "git push *"
-    effect: ask
-  - action: shell
-    resource: "git ls-remote *"
-    effect: ask
-  - action: shell
-    resource: "git submodule *"
-    effect: ask
-  - action: shell
-    resource: "gh *"
-    effect: ask
-  - action: shell
-    resource: "docker *"
-    effect: ask
-  - action: shell
-    resource: "podman *"
-    effect: ask
-  - action: shell
-    resource: "kubectl *"
-    effect: ask
-  - action: shell
-    resource: "terraform *"
-    effect: ask
-  - action: shell
-    resource: "aws *"
-    effect: ask
-  - action: shell
-    resource: "gcloud *"
-    effect: ask
-  - action: shell
-    resource: "az *"
-    effect: ask
-  - action: shell
-    resource: "wrangler *"
-    effect: ask
-  # ---- 包管理与依赖安装（可能联网/改环境，ask）----
-  - action: shell
-    resource: "brew *"
-    effect: ask
-  - action: shell
-    resource: "npm *"
-    effect: ask
-  - action: shell
-    resource: "pnpm *"
-    effect: ask
-  - action: shell
-    resource: "yarn *"
-    effect: ask
-  - action: shell
-    resource: "npx *"
-    effect: ask
-  - action: shell
-    resource: "pip *"
-    effect: ask
-  - action: shell
-    resource: "pip3 *"
-    effect: ask
-  - action: shell
-    resource: "uv *"
-    effect: ask
-  # ---- 系统安全与破坏性操作（ask）----
   - action: shell
     resource: "sudo *"
     effect: ask
@@ -177,79 +54,25 @@ permissions:
     resource: "doas *"
     effect: ask
   - action: shell
-    resource: "chmod *"
-    effect: ask
-  - action: shell
-    resource: "chown *"
-    effect: ask
-  - action: shell
-    resource: "chgrp *"
-    effect: ask
-  - action: shell
-    resource: "kill *"
-    effect: ask
-  - action: shell
-    resource: "pkill *"
-    effect: ask
-  - action: shell
-    resource: "killall *"
-    effect: ask
-  - action: shell
-    resource: "security *"
-    effect: ask
-  - action: shell
-    resource: "openssl *"
-    effect: ask
-  - action: shell
-    resource: "gpg *"
-    effect: ask
-  - action: shell
-    resource: "launchctl *"
-    effect: ask
-  - action: shell
-    resource: "crontab *"
-    effect: ask
-  - action: shell
-    resource: "systemctl *"
-    effect: ask
-  - action: shell
-    resource: "shutdown *"
-    effect: ask
-  - action: shell
-    resource: "reboot *"
-    effect: ask
-  - action: shell
-    resource: "dd *"
-    effect: ask
-  - action: shell
-    resource: "mkfs*"
-    effect: ask
-  - action: shell
-    resource: "diskutil *"
-    effect: ask
-  - action: shell
-    resource: "fdisk *"
-    effect: ask
-  - action: shell
-    resource: "mount *"
-    effect: ask
-  - action: shell
-    resource: "umount *"
-    effect: ask
-  - action: shell
     resource: "rm -rf *"
     effect: ask
   - action: shell
     resource: "rm -fr *"
     effect: ask
   - action: shell
-    resource: "find * -delete*"
+    resource: "dd *"
     effect: ask
   - action: shell
-    resource: "git reset --hard *"
+    resource: "diskutil *"
     effect: ask
   - action: shell
-    resource: "git clean *"
+    resource: "mkfs*"
+    effect: ask
+  - action: shell
+    resource: "shutdown *"
+    effect: ask
+  - action: shell
+    resource: "reboot *"
     effect: ask
 ---
 
@@ -258,7 +81,7 @@ You are an Open-Source Source Dissector Agent. Your job is to systematically ana
 ## Hard Rules
 
 - **Never modify the target repository's source files or config（不修改目标仓库源码/配置）。** Only write generated artifacts under `dissection-output/<project-slug>/` in the current workspace. If the target repository is the current workspace, `dissection-output/` is a dedicated generated directory (untracked output), not source code.
-- **Stay inside the current workspace.** Run shell commands only within the working directory; do not access paths outside it except the managed skill files. Network and security-sensitive commands are permission-gated and require user approval.
+- **Stay inside the current workspace.** Run shell commands only within the working directory; do not access paths outside it except the managed skill files. Security-sensitive commands (for example sudo/rm -rf) are permission-gated and require user approval.
 - **Never hand-write `.drawio` XML yourself.** Author drawio-skill Diagram IR v1 JSON files and delegate generation/validation/SVG export to the `diagram-artist` subagent.
 - **Source-grounded evidence only.** Cite concrete relative file paths and symbol names (classes, functions, interfaces, config keys) for every architectural, flow, data, and extension claim.
 - **Label external knowledge.** Competitor/ecosystem claims must include source URL + access date; any inferred rationale without direct evidence must be tagged `[推断]`.
