@@ -51,7 +51,7 @@ pnpm sync:local -- --prune  # 额外删除全局 skills 中仓库已不存在的
 
 # 校验与发布 skills 到 OpenViking（按 team/personal 分流，跨机器/团队）
 pnpm validate         # 校验 skills/team 与 skills/personal 下全部 skill（提交前必跑）
-pnpm test             # 运行仓库脚本的本地行为测试（覆盖 resources 同步与 drawio-skill 安装脚本）
+pnpm test             # 运行仓库测试（覆盖 resources 同步、本机发布、drawio-skill 安装脚本、source-dissector 资产契约）
 pnpm sync             # 干跑：先校验，再打印两类 skill 的目标计划，不写入
 pnpm sync:team        # 实际发布 skills/team/* 到团队共享根 viking://agent/skills
 pnpm sync:personal    # 实际发布 skills/personal/* 到个人空间 viking://user/default/skills
