@@ -15,17 +15,25 @@
 #
 # 用法：scripts/setup-drawio-skill.sh
 #
+# 依赖：
+#   本脚本还会通过 Homebrew 幂等安装并校验两个必需依赖：
+#     - graphviz（dot，自动布局）
+#     - draw.io（brew install --cask drawio，原生导出 SVG/PNG）
+#   Homebrew 缺失或安装失败均硬失败；SKIP_DRAWIO=1 时跳过（含依赖安装）。
+#
 # 环境变量：
-#   SKIP_DRAWIO=1           跳过本步骤（退出 0，不调用 git/rsync）
+#   SKIP_DRAWIO=1           跳过本步骤（退出 0，不调用 git/rsync/brew）
 #   OPENCODE_CONFIG_DIR     OpenCode 配置目录（默认 ~/.config/opencode）
 #   DRAWIO_CACHE_DIR        上游浅克隆缓存（默认 ~/.cache/nextech-dev-kit/drawio-skill-src）
 #   DRAWIO_REPO_URL         上游 Git URL（默认 https://github.com/Agents365-ai/drawio-skill.git）
+#   BREW_BIN                Homebrew 可执行文件（默认 brew；测试可注入 fake）
 
 set -euo pipefail
 
 SKILL_NAME="drawio-skill"
 REPO_SUBDIR="skills/drawio-skill"
 REPO_URL="${DRAWIO_REPO_URL:-https://github.com/Agents365-ai/drawio-skill.git}"
+BREW_BIN="${BREW_BIN:-brew}"
 
 OC_DIR="${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}"
 OC_SKILLS_DIR="$OC_DIR/skills"
@@ -46,10 +54,11 @@ usage() {
 幂等安装/更新 $REPO_URL 中的 $SKILL_NAME 到 OpenCode（浅克隆 + rsync）。
 
 环境变量：
-  SKIP_DRAWIO=1          跳过
+  SKIP_DRAWIO=1          跳过（含 brew 依赖安装）
   OPENCODE_CONFIG_DIR    OpenCode 配置目录（默认 ~/.config/opencode）
   DRAWIO_CACHE_DIR       上游浅克隆缓存目录
   DRAWIO_REPO_URL        上游 Git URL
+  BREW_BIN               Homebrew 可执行文件（默认 brew）
 EOF
 }
 
@@ -72,6 +81,42 @@ for cmd in git rsync; do
     exit 127
   fi
 done
+
+# Homebrew 依赖为初始化必装项：graphviz（dot）与 draw.io 桌面端（SVG 导出）。
+# 任一缺失则安装，安装后重新确认；失败硬中止。幂等。
+ensure_brew_deps() {
+  if ! command -v "$BREW_BIN" >/dev/null 2>&1; then
+    err "未找到 Homebrew（${BREW_BIN}）。drawio-skill 依赖 graphviz 与 draw.io，请先安装 Homebrew："
+    err "  https://brew.sh"
+    err "或设置 BREW_BIN 指向可用的 brew 后重试；也可用 SKIP_DRAWIO=1 临时跳过本步骤。"
+    exit 127
+  fi
+
+  log "==> 检查 Homebrew 依赖（graphviz / draw.io）"
+  if "$BREW_BIN" list --versions graphviz >/dev/null 2>&1; then
+    log "    graphviz 已安装"
+  else
+    log "    正在安装 graphviz（brew install graphviz）"
+    "$BREW_BIN" install graphviz
+    if ! "$BREW_BIN" list --versions graphviz >/dev/null 2>&1; then
+      err "graphviz 安装后仍未检测到；请手动执行：brew install graphviz"
+      exit 1
+    fi
+  fi
+
+  if "$BREW_BIN" list --cask --versions drawio >/dev/null 2>&1; then
+    log "    draw.io 已安装"
+  else
+    log "    正在安装 draw.io（brew install --cask drawio）"
+    "$BREW_BIN" install --cask drawio
+    if ! "$BREW_BIN" list --cask --versions drawio >/dev/null 2>&1; then
+      err "draw.io 安装后仍未检测到；请手动执行：brew install --cask drawio"
+      exit 1
+    fi
+  fi
+}
+
+ensure_brew_deps
 
 # 把缓存中的 skill 子目录实体同步到 OpenCode 技能目录（--delete 清除上游已删文件）。
 # 守卫：源缺 SKILL.md 时绝不执行 rsync --delete，否则空/残缺源会清空受管目标。
@@ -144,7 +189,5 @@ cat <<EOF
 
     使用说明：该 skill 上游默认 disable-model-invocation（不自动触发），
     需要时在 OpenCode 中按 ID 显式加载（如 @${SKILL_NAME}）。
-    可选原生导出/布局依赖：
-      brew install --cask drawio   # 导出 PNG/PDF
-      brew install graphviz        # 自动布局（本机已装则忽略）
+    已确认 Brew 依赖：graphviz（自动布局）+ draw.io（原生 SVG/PNG 导出）。
 EOF

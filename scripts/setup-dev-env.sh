@@ -3,10 +3,11 @@
 # 前提：opencode、pnpm 已安装；本脚本只检查，不替你安装它们。
 #
 # 步骤：
-#   1. 检查 opencode / pnpm / node / git / rsync / ov（ov 仅 skill 校验需要，缺失给警告）
+#   1. 检查 opencode / pnpm / node / git / rsync / brew / ov（ov 仅 skill 校验需要，缺失给警告）
 #   2. npx -y ctx7@latest setup --opencode -y
 #      配置 Context7 MCP 与规则；已配置时幂等跳过；认证由 ctx7 自行交互（OAuth/key）
-#   3. 安装/更新外部 skill drawio-skill（浅克隆上游 + rsync 到 OpenCode；失败硬中止）
+#   3. 安装/更新外部 skill drawio-skill，并用 Homebrew 幂等安装必需依赖
+#      graphviz 与 draw.io（浅克隆上游 + rsync；任一失败硬中止）
 #   4. 执行 pnpm sync:local -- --yes，把仓库 agents/skills 复制到 ~/.config/opencode
 #
 # 用法：pnpm init:env
@@ -41,10 +42,11 @@ check pnpm
 check opencode
 check git
 check rsync
+check brew
 check ov optional
 
 if [ "$fail" -ne 0 ]; then
-  echo "缺少必需命令，请先安装 node/pnpm/opencode 后重试。" >&2
+  echo "缺少必需命令，请先安装 node/pnpm/opencode/git/rsync/brew 后重试。" >&2
   exit 127
 fi
 
@@ -63,12 +65,12 @@ fi
 if [ "${SKIP_DRAWIO:-0}" = "1" ]; then
   echo "==> [3/4] 跳过 drawio-skill（SKIP_DRAWIO=1）"
 else
-  echo "==> [3/4] 安装/更新 drawio-skill（浅克隆 + rsync）"
-  # 脚本内部完成 检测→安装/更新→校验；set -e 下其非零退出会中止 init:env（硬失败）。
+  echo "==> [3/4] 安装/更新 drawio-skill，并安装/检查 brew 依赖（graphviz + draw.io）"
+  # 脚本内部完成 检测→brew 依赖→安装/更新→校验；set -e 下其非零退出会中止 init:env（硬失败）。
   bash "$ROOT/scripts/setup-drawio-skill.sh"
 fi
 
-echo "==> [4/4] 发布本仓库 agents/skills 到 $OC_DIR"
+echo "==> [4/4] 发布本仓库 agents/commands/skills 到 $OC_DIR"
 bash "$ROOT/scripts/sync-local.sh" --yes
 
 cat <<'EOF'
@@ -77,7 +79,7 @@ cat <<'EOF'
 - 重启或在 OpenCode TUI 执行 /reload 后，新 agent/skill 生效。
 - 校验 skills：pnpm validate
 - 后续更新本机副本：pnpm sync:local
-- 单独安装/更新 drawio-skill：pnpm setup:drawio（跳过：SKIP_DRAWIO=1 pnpm init:env）
+- 单独安装/更新 drawio-skill 及 brew 依赖（graphviz + draw.io）：pnpm setup:drawio（跳过：SKIP_DRAWIO=1 pnpm init:env）
 - drawio-skill 默认不自动触发，需要时在 OpenCode 中按 ID 显式加载（@drawio-skill）。
 - 发布到 OpenViking：pnpm sync:team（团队共享）/ pnpm sync:personal（个人）/ pnpm sync:all
 EOF

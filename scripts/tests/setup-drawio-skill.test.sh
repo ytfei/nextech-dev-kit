@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# scripts/setup-drawio-skill.sh 的离线行为测试：用 fake git/rsync 记录调用，不访问网络。
+# scripts/setup-drawio-skill.sh 的离线行为测试：用 fake git/rsync/brew 记录调用，不访问网络。
 # 覆盖：跳过 / 全新浅克隆安装 / 已安装检查更新并同步 / 手工副本保护 /
-#       克隆失败硬失败 / 同步后校验失败硬失败 / 未知参数。
+#       克隆失败硬失败 / 同步后校验失败硬失败 / 未知参数 / brew 依赖必装。
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -74,7 +74,47 @@ mkdir -p "$dst"
 cp -R "$src/." "$dst/"
 exit 0
 FAKE_RSYNC
-chmod +x "$FAKE_BIN/git" "$FAKE_BIN/rsync"
+# ---- fake brew：模拟 list/install，状态由环境变量与 state 文件驱动 ----
+cat > "$FAKE_BIN/brew" <<'FAKE_BREW'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'brew %s\n' "$*" >> "$CALL_LOG"
+cmd="${1:-}"
+case "$cmd" in
+  list)
+    pkg="${!#}"
+    if [ "$pkg" = "graphviz" ]; then
+      if [ "${FAKE_BREW_GRAPHVIZ_INSTALLED:-1}" = "1" ] || [ -f "${FAKE_BREW_STATE_DIR:-/nonexistent}/graphviz" ]; then
+        echo "graphviz 15.0.0"
+        exit 0
+      fi
+      exit 1
+    elif [ "$pkg" = "drawio" ]; then
+      if [ "${FAKE_BREW_DRAWIO_INSTALLED:-1}" = "1" ] || [ -f "${FAKE_BREW_STATE_DIR:-/nonexistent}/drawio" ]; then
+        echo "drawio 30.0.0"
+        exit 0
+      fi
+      exit 1
+    fi
+    exit 1
+    ;;
+  install)
+    if [ "${FAKE_BREW_INSTALL_FAIL:-0}" = "1" ]; then
+      echo "fake brew install failure" >&2
+      exit 1
+    fi
+    pkg="${!#}"
+    if [ -n "${FAKE_BREW_STATE_DIR:-}" ]; then
+      mkdir -p "$FAKE_BREW_STATE_DIR"
+      : > "$FAKE_BREW_STATE_DIR/$pkg"
+    fi
+    exit 0
+    ;;
+  *) : ;;
+esac
+exit 0
+FAKE_BREW
+chmod +x "$FAKE_BIN/git" "$FAKE_BIN/rsync" "$FAKE_BIN/brew"
 
 PASS_COUNT=0
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -121,11 +161,16 @@ run_case() {
   OPENCODE_CONFIG_DIR="$oc" \
   DRAWIO_CACHE_DIR="$cache" \
   SKIP_DRAWIO="${CASE_SKIP:-0}" \
+  BREW_BIN="${CASE_BREW_BIN:-brew}" \
   CALL_LOG="$CALL_LOG" \
   FAKE_GIT_FAIL="${CASE_GIT_FAIL:-0}" \
   FAKE_RSYNC_FAIL="${CASE_RSYNC_FAIL:-0}" \
   FAKE_RESET_DELETE="${CASE_RESET_DELETE:-0}" \
   FAKE_SOURCE_SKILL="$cache/skills/drawio-skill/SKILL.md" \
+  FAKE_BREW_GRAPHVIZ_INSTALLED="${CASE_BREW_GRAPHVIZ:-1}" \
+  FAKE_BREW_DRAWIO_INSTALLED="${CASE_BREW_DRAWIO:-1}" \
+  FAKE_BREW_INSTALL_FAIL="${CASE_BREW_FAIL:-0}" \
+  FAKE_BREW_STATE_DIR="$CASE_DIR/brew-state" \
   PATH="$FAKE_BIN:$PATH" \
     bash "$SETUP_SCRIPT" "$@" > "$CASE_DIR/out" 2>&1
   CASE_RC=$?
@@ -138,8 +183,8 @@ echo "==> setup-drawio-skill.sh 离线测试（浅克隆 + rsync）"
 CASE_SKIP=1 CASE_PRESET=none CASE_GIT_FAIL=0 CASE_RSYNC_FAIL=0
 run_case skip
 [ "$CASE_RC" -eq 0 ] || { cat "$CASE_DIR/out" >&2; fail "skip rc=$CASE_RC"; }
-[ ! -e "$CALL_LOG" ] || fail "skip: must not invoke git/rsync"
-ok "SKIP_DRAWIO=1 跳过且不调用 git/rsync"
+[ ! -e "$CALL_LOG" ] || fail "skip: must not invoke git/rsync/brew"
+ok "SKIP_DRAWIO=1 跳过且不调用 git/rsync/brew"
 
 # 用例 2：全新安装 -> 浅克隆 + rsync，目标落盘，不执行 fetch 更新。
 CASE_SKIP=0 CASE_PRESET=none CASE_GIT_FAIL=0 CASE_RSYNC_FAIL=0
@@ -168,7 +213,9 @@ CASE_SKIP=0 CASE_PRESET=manual CASE_GIT_FAIL=0 CASE_RSYNC_FAIL=0
 run_case manual
 [ "$CASE_RC" -ne 0 ] || fail "manual: expected non-zero"
 assert_contains "$CASE_DIR/out" "非托管"
-[ ! -e "$CALL_LOG" ] || fail "manual: must not invoke git/rsync"
+if [ -f "$CALL_LOG" ] && grep -Eq '^(git|rsync) ' "$CALL_LOG"; then
+  fail "manual: must not invoke git/rsync"
+fi
 grep -Fq "hand-placed copy" "$CASE_DIR/oc/skills/drawio-skill/SKILL.md" || fail "manual: 原文件被改动"
 ok "手工/非托管副本受保护并硬失败"
 
@@ -235,6 +282,40 @@ assert_contains "$PART_LOG" "clone"
 # 残留被挪到 .partial.<时间戳> 备份，而不是被盲目 rm -rf。
 ls -d "$PART_DIR"/cache.partial.* >/dev/null 2>&1 || fail "partial-retry: 残留目录应被备份挪走"
 ok "中断残留可在重跑时隔离并恢复成功"
+
+# 用例 10：brew 依赖未装 -> 安装 graphviz 与 drawio cask。
+CASE_SKIP=0 CASE_PRESET=none CASE_GIT_FAIL=0 CASE_RSYNC_FAIL=0 CASE_BREW_GRAPHVIZ=0 CASE_BREW_DRAWIO=0
+run_case brew-install
+[ "$CASE_RC" -eq 0 ] || { cat "$CASE_DIR/out" >&2; fail "brew-install rc=$CASE_RC"; }
+assert_contains "$CALL_LOG" "brew install graphviz"
+assert_contains "$CALL_LOG" "brew install --cask drawio"
+ok "缺少 brew 依赖时自动安装 graphviz 与 drawio"
+
+# 用例 11：brew 依赖已装 -> 只检查、不重复安装。
+CASE_SKIP=0 CASE_PRESET=none CASE_GIT_FAIL=0 CASE_RSYNC_FAIL=0 CASE_BREW_GRAPHVIZ=1 CASE_BREW_DRAWIO=1
+run_case brew-installed
+[ "$CASE_RC" -eq 0 ] || { cat "$CASE_DIR/out" >&2; fail "brew-installed rc=$CASE_RC"; }
+assert_contains "$CALL_LOG" "brew list --versions graphviz"
+assert_contains "$CALL_LOG" "brew list --cask --versions drawio"
+assert_not_contains "$CALL_LOG" "brew install"
+ok "brew 依赖已装时跳过安装"
+
+# 用例 12：brew install 失败 -> 硬失败。
+CASE_SKIP=0 CASE_PRESET=none CASE_GIT_FAIL=0 CASE_RSYNC_FAIL=0 CASE_BREW_GRAPHVIZ=0 CASE_BREW_DRAWIO=0 CASE_BREW_FAIL=1
+run_case brew-install-fail
+[ "$CASE_RC" -ne 0 ] || fail "brew-install-fail: expected non-zero"
+assert_contains "$CASE_DIR/out" "fake brew install failure"
+ok "brew 安装失败硬失败"
+
+# 用例 13：brew 不存在 -> 硬失败，且不启动 git/rsync 安装 skill。
+CASE_SKIP=0 CASE_PRESET=none CASE_GIT_FAIL=0 CASE_RSYNC_FAIL=0 CASE_BREW_BIN=/nonexistent/brew
+run_case brew-missing
+[ "$CASE_RC" -ne 0 ] || fail "brew-missing: expected non-zero"
+assert_contains "$CASE_DIR/out" "未找到 Homebrew"
+if [ -f "$CALL_LOG" ] && grep -Eq '^(git|rsync) ' "$CALL_LOG"; then
+  fail "brew-missing: must not invoke git/rsync before brew check"
+fi
+ok "brew 缺失时硬失败且不开始安装 skill"
 
 echo
 echo "ALL TESTS PASSED: $PASS_COUNT 个用例。"
