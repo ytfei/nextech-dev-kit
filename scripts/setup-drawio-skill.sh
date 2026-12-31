@@ -1,43 +1,40 @@
 #!/usr/bin/env bash
 # 幂等安装/更新外部 skill：Agents365-ai/drawio-skill。
 #
-# 托管方式：skills CLI（npx skills，vercel-labs/skills）全局安装并以 --copy
-# 复制到 OpenCode 技能目录；中心副本在 ~/.agents/skills，由 skills CLI 维护。
-# 本脚本不把上游文件纳入本仓库 Git，也不发布到 OpenViking 共享根（MITNC 许可）。
+# 托管方式（自管浅克隆 + rsync）：
+#   1. 持久浅克隆上游仓库到本机缓存（--depth 1 --filter=blob:none），
+#      规避该大仓库（含大量 PNG/GIF）全量克隆时的断流（curl 18 / early EOF）；
+#   2. 取仓库内 skills/drawio-skill/ 用 rsync --delete 同步到 OpenCode 技能目录。
+# 不依赖 skills CLI 的克隆/落盘行为；不把上游文件纳入本仓库 Git，
+# 也不发布到 OpenViking 共享根（上游为 MITNC-1.0，含再分发限制）。
 #
-# 行为：
-#   - 未安装：skills add ... -g -a opencode -s drawio-skill --copy -y
-#   - 已托管（中心目录存在）：skills check（仅展示）+ skills update ... -g -y
-#   - 仅有 opencode 手工副本（中心目录缺失）：不覆盖，硬失败并提示先备份/移除。
+# 状态分支（只依据文件系统，不依赖 CLI JSON）：
+#   - 缓存中的 SKILL.md 已存在：fetch 检查更新 → reset 到 FETCH_HEAD → rsync 同步；
+#   - 仅 OpenCode 目标有同名副本、无缓存：判定为手工/非托管副本，绝不覆盖，硬失败；
+#   - 两者都不存在：浅克隆 → rsync 安装。
 #
-# 用法：
-#   scripts/setup-drawio-skill.sh
+# 用法：scripts/setup-drawio-skill.sh
 #
 # 环境变量：
-#   SKIP_DRAWIO=1              跳过本步骤（退出 0，不调用 npx）
-#   OPENCODE_CONFIG_DIR        覆盖 OpenCode 配置目录（默认 ~/.config/opencode）
-#   AGENTS_DIR                 覆盖 skills CLI 全局中心目录（默认 ~/.agents）
-#   SKILLS_BIN                 覆盖 npx 可执行文件（测试注入 fake npx）
+#   SKIP_DRAWIO=1           跳过本步骤（退出 0，不调用 git/rsync）
+#   OPENCODE_CONFIG_DIR     OpenCode 配置目录（默认 ~/.config/opencode）
+#   DRAWIO_CACHE_DIR        上游浅克隆缓存（默认 ~/.cache/nextech-dev-kit/drawio-skill-src）
+#   DRAWIO_REPO_URL         上游 Git URL（默认 https://github.com/Agents365-ai/drawio-skill.git）
 
 set -euo pipefail
 
 SKILL_NAME="drawio-skill"
-SOURCE="Agents365-ai/drawio-skill"
+REPO_SUBDIR="skills/drawio-skill"
+REPO_URL="${DRAWIO_REPO_URL:-https://github.com/Agents365-ai/drawio-skill.git}"
 
 OC_DIR="${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}"
 OC_SKILLS_DIR="$OC_DIR/skills"
-AGENTS_DIR="${AGENTS_DIR:-$HOME/.agents}"
-MANAGED_DIR="$AGENTS_DIR/skills/$SKILL_NAME"
-TARGET_SKILL="$OC_SKILLS_DIR/$SKILL_NAME/SKILL.md"
-MANAGED_SKILL="$MANAGED_DIR/SKILL.md"
+TARGET_DIR="$OC_SKILLS_DIR/$SKILL_NAME"
+TARGET_SKILL="$TARGET_DIR/SKILL.md"
 
-# 生产调用固定前缀；测试可通过 SKILLS_PREFIX_OVERRIDE 注入（一般无需覆盖）。
-if [ -n "${SKILLS_PREFIX_OVERRIDE:-}" ]; then
-  # shellcheck disable=SC2206
-  SKILLS_PREFIX=( $SKILLS_PREFIX_OVERRIDE )
-else
-  SKILLS_PREFIX=( -y skills@latest )
-fi
+CACHE_DIR="${DRAWIO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nextech-dev-kit/drawio-skill-src}"
+SOURCE_SKILL="$CACHE_DIR/$REPO_SUBDIR"
+CACHE_SKILL="$SOURCE_SKILL/SKILL.md"
 
 log() { printf '%s\n' "$*"; }
 err() { printf '错误：%s\n' "$*" >&2; }
@@ -46,12 +43,13 @@ usage() {
   cat <<EOF
 用法：scripts/setup-drawio-skill.sh
 
-幂等安装/更新 $SOURCE 到 OpenCode（skills CLI 托管，--copy 实体副本）。
+幂等安装/更新 $REPO_URL 中的 $SKILL_NAME 到 OpenCode（浅克隆 + rsync）。
 
 环境变量：
   SKIP_DRAWIO=1          跳过
   OPENCODE_CONFIG_DIR    OpenCode 配置目录（默认 ~/.config/opencode）
-  AGENTS_DIR             skills CLI 中心目录（默认 ~/.agents）
+  DRAWIO_CACHE_DIR       上游浅克隆缓存目录
+  DRAWIO_REPO_URL        上游 Git URL
 EOF
 }
 
@@ -68,64 +66,65 @@ if [ "${SKIP_DRAWIO:-0}" = "1" ]; then
   exit 0
 fi
 
-# 定位 npx（测试可注入 SKILLS_BIN 指向 fake）。
-if [ -z "${SKILLS_BIN:-}" ]; then
-  if command -v npx >/dev/null 2>&1; then
-    SKILLS_BIN="$(command -v npx)"
-  else
-    err "未找到 npx（需要 Node.js/npm）。可手动执行："
-    err "  npx -y skills@latest add $SOURCE -g -a opencode -s $SKILL_NAME --copy -y"
+for cmd in git rsync; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    err "未找到必需命令 $cmd。可手动安装后重试，或手动克隆并复制 $REPO_SUBDIR 到 $TARGET_DIR。"
     exit 127
   fi
-fi
-if [ ! -x "$SKILLS_BIN" ]; then
-  err "SKILLS_BIN 不可执行：$SKILLS_BIN"
-  exit 127
-fi
+done
 
-run_skills() {
-  "$SKILLS_BIN" "${SKILLS_PREFIX[@]}" "$@"
+# 把缓存中的 skill 子目录实体同步到 OpenCode 技能目录（--delete 清除上游已删文件）。
+sync_to_opencode() {
+  mkdir -p "$OC_SKILLS_DIR"
+  rsync -a --delete "$SOURCE_SKILL/" "$TARGET_DIR/"
 }
 
-# 安装后校验：OpenCode 目标必须存在 SKILL.md。
 verify_install() {
   if [ ! -f "$TARGET_SKILL" ]; then
-    err "安装命令已返回，但未找到 $TARGET_SKILL"
-    err "请检查上方 skills CLI 输出；也可手动重试："
-    err "  npx -y skills@latest add $SOURCE -g -a opencode -s $SKILL_NAME --copy -y"
+    err "同步已结束，但未找到 $TARGET_SKILL"
+    err "请检查上方 git/rsync 输出；也可手动执行："
+    err "  git clone --depth 1 --filter=blob:none $REPO_URL \"$CACHE_DIR\""
+    err "  rsync -a --delete \"$SOURCE_SKILL/\" \"$TARGET_DIR/\""
     exit 1
   fi
 }
 
 log "==> 检查 $SKILL_NAME 安装状态"
 log "    OpenCode 目标：$TARGET_SKILL"
-log "    托管中心目录：$MANAGED_DIR"
+log "    上游缓存目录：$CACHE_DIR"
 
-if [ -f "$MANAGED_SKILL" ]; then
-  # 已由 skills CLI 托管：报告可更新性（check 失败不致命），再执行升级（硬失败）。
-  log "==> 已检测到 skills CLI 托管副本，检查更新"
-  run_skills check "$SKILL_NAME" -g || true
-  log "==> 更新 $SKILL_NAME"
-  run_skills update "$SKILL_NAME" -g -y
+if [ -f "$CACHE_SKILL" ]; then
+  # 已通过本脚本托管：fetch 检查并升级到最新 main，再同步到 OpenCode。
+  log "==> 已安装，检查上游更新（浅克隆 fetch）"
+  before="$(git -C "$CACHE_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
+  git -C "$CACHE_DIR" fetch --depth 1 origin main
+  after="$(git -C "$CACHE_DIR" rev-parse FETCH_HEAD 2>/dev/null || echo unknown)"
+  if [ "$before" = "$after" ]; then
+    log "    已是最新（${before:0:12}）"
+  else
+    log "    更新：${before:0:12} -> ${after:0:12}"
+  fi
+  # 浅克隆工作区可能有残留/漂移，直接对齐到刚 fetch 的提交。
+  git -C "$CACHE_DIR" reset --hard FETCH_HEAD >/dev/null
+  sync_to_opencode
   verify_install
-  log "==> $SKILL_NAME 已更新：$TARGET_SKILL"
+  log "==> $SKILL_NAME 已同步到最新：$TARGET_DIR"
 elif [ -f "$TARGET_SKILL" ]; then
-  # 只有 OpenCode 副本、没有托管中心目录：可能是手工/其他工具放入，绝不覆盖。
-  err "检测到非托管（非 skills CLI 管理）的同名副本：$TARGET_SKILL"
+  # 只有 OpenCode 副本、没有本脚本的缓存：可能是手工或其他工具放入，绝不覆盖。
+  err "检测到非托管（非本脚本浅克隆管理）的同名副本：$TARGET_SKILL"
   err "为避免覆盖你的本地改动，本脚本不会自动替换它。"
-  err "请先备份或移除该目录后重跑本脚本："
-  err "  mv \"$OC_SKILLS_DIR/$SKILL_NAME\" \"$OC_SKILLS_DIR/${SKILL_NAME}.bak.\$(date +%Y%m%d%H%M%S)\""
+  err "请先备份或移除该目录后重跑："
+  err "  mv \"$TARGET_DIR\" \"${TARGET_DIR}.bak.\$(date +%Y%m%d%H%M%S)\""
   err "  bash scripts/setup-drawio-skill.sh"
-  err "或改用 skills CLI 手动托管安装："
-  err "  npx -y skills@latest add $SOURCE -g -a opencode -s $SKILL_NAME --copy -y"
   exit 1
 else
-  # 全新安装。
-  log "==> 未安装，通过 skills CLI 安装（全局，仅挂 OpenCode，--copy）"
-  mkdir -p "$OC_SKILLS_DIR"
-  run_skills add "$SOURCE" -g -a opencode -s "$SKILL_NAME" --copy -y
+  # 全新安装：浅克隆到持久缓存，再同步 skill 子目录。
+  log "==> 未安装，浅克隆上游仓库（--depth 1 --filter=blob:none）"
+  mkdir -p "$(dirname "$CACHE_DIR")"
+  git clone --depth 1 --filter=blob:none "$REPO_URL" "$CACHE_DIR"
+  sync_to_opencode
   verify_install
-  log "==> $SKILL_NAME 安装完成：$TARGET_SKILL"
+  log "==> $SKILL_NAME 安装完成：$TARGET_DIR"
 fi
 
 cat <<EOF
@@ -134,5 +133,5 @@ cat <<EOF
     需要时在 OpenCode 中按 ID 显式加载（如 @${SKILL_NAME}）。
     可选原生导出/布局依赖：
       brew install --cask drawio   # 导出 PNG/PDF
-      brew install graphviz        # 自动布局
+      brew install graphviz        # 自动布局（本机已装则忽略）
 EOF

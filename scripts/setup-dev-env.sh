@@ -6,7 +6,7 @@
 #   1. 检查 opencode / pnpm / node / rsync / ov（ov 仅 skill 校验需要，缺失给警告）
 #   2. npx -y ctx7@latest setup --opencode -y
 #      配置 Context7 MCP 与规则；已配置时幂等跳过；认证由 ctx7 自行交互（OAuth/key）
-#   3. 安装/更新外部 skill drawio-skill（skills CLI 托管，复制到 OpenCode；失败硬中止）
+#   3. 安装/更新外部 skill drawio-skill（浅克隆上游 + rsync 到 OpenCode；失败硬中止）
 #   4. 执行 pnpm sync:local -- --yes，把仓库 agents/skills 复制到 ~/.config/opencode
 #
 # 用法：pnpm init:env
@@ -62,7 +62,7 @@ fi
 if [ "${SKIP_DRAWIO:-0}" = "1" ]; then
   echo "==> [3/4] 跳过 drawio-skill（SKIP_DRAWIO=1）"
 else
-  echo "==> [3/4] 安装/更新 drawio-skill（skills CLI 托管）"
+  echo "==> [3/4] 安装/更新 drawio-skill（浅克隆 + rsync）"
   # 脚本内部完成 检测→安装/更新→校验；set -e 下其非零退出会中止 init:env（硬失败）。
   bash "$ROOT/scripts/setup-drawio-skill.sh"
 fi
