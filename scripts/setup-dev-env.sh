@@ -6,11 +6,13 @@
 #   1. 检查 opencode / pnpm / node / rsync / ov（ov 仅 skill 校验需要，缺失给警告）
 #   2. npx -y ctx7@latest setup --opencode -y
 #      配置 Context7 MCP 与规则；已配置时幂等跳过；认证由 ctx7 自行交互（OAuth/key）
-#   3. 执行 pnpm sync:local -- --yes，把仓库 agents/skills 复制到 ~/.config/opencode
+#   3. 安装/更新外部 skill drawio-skill（skills CLI 托管，复制到 OpenCode；失败硬中止）
+#   4. 执行 pnpm sync:local -- --yes，把仓库 agents/skills 复制到 ~/.config/opencode
 #
 # 用法：pnpm init:env
 # 可选环境变量：
-#   SKIP_CTX7=1   跳过 Context7 配置
+#   SKIP_CTX7=1    跳过 Context7 配置
+#   SKIP_DRAWIO=1  跳过 drawio-skill 安装/更新
 #   OPENCODE_CONFIG_DIR  覆盖 OpenCode 配置目录（默认 ~/.config/opencode）
 
 set -euo pipefail
@@ -33,7 +35,7 @@ check() {
   fi
 }
 
-echo "==> [1/3] 检查基础命令"
+echo "==> [1/4] 检查基础命令"
 check node
 check pnpm
 check opencode
@@ -49,15 +51,23 @@ echo "    OpenCode 配置目录：$OC_DIR"
 mkdir -p "$OC_DIR"
 
 if [ "${SKIP_CTX7:-0}" = "1" ]; then
-  echo "==> [2/3] 跳过 Context7（SKIP_CTX7=1）"
+  echo "==> [2/4] 跳过 Context7（SKIP_CTX7=1）"
 else
-  echo "==> [2/3] 配置 Context7（npx ctx7 setup --opencode）"
+  echo "==> [2/4] 配置 Context7（npx ctx7 setup --opencode）"
   echo "    若提示登录/授权，请按 ctx7 输出完成；该步骤不接收、不写入任何硬编码 key。"
   # -y 跳过 ctx7 自身确认；未登录时它会给出 OAuth/API key 交互指引
   npx -y ctx7@latest setup --opencode -y
 fi
 
-echo "==> [3/3] 发布本仓库 agents/skills 到 $OC_DIR"
+if [ "${SKIP_DRAWIO:-0}" = "1" ]; then
+  echo "==> [3/4] 跳过 drawio-skill（SKIP_DRAWIO=1）"
+else
+  echo "==> [3/4] 安装/更新 drawio-skill（skills CLI 托管）"
+  # 脚本内部完成 检测→安装/更新→校验；set -e 下其非零退出会中止 init:env（硬失败）。
+  bash "$ROOT/scripts/setup-drawio-skill.sh"
+fi
+
+echo "==> [4/4] 发布本仓库 agents/skills 到 $OC_DIR"
 bash "$ROOT/scripts/sync-local.sh" --yes
 
 cat <<'EOF'
@@ -66,5 +76,7 @@ cat <<'EOF'
 - 重启或在 OpenCode TUI 执行 /reload 后，新 agent/skill 生效。
 - 校验 skills：pnpm validate
 - 后续更新本机副本：pnpm sync:local
+- 单独安装/更新 drawio-skill：pnpm setup:drawio（跳过：SKIP_DRAWIO=1 pnpm init:env）
+- drawio-skill 默认不自动触发，需要时在 OpenCode 中按 ID 显式加载（@drawio-skill）。
 - 发布到 OpenViking：pnpm sync:team（团队共享）/ pnpm sync:personal（个人）/ pnpm sync:all
 EOF

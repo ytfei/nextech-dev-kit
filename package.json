@@ -7,6 +7,7 @@
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "init:env": "bash scripts/setup-dev-env.sh",
+    "setup:drawio": "bash scripts/setup-drawio-skill.sh",
     "validate": "bash scripts/validate-skills.sh",
     "test": "bash scripts/tests/sync-resources.test.sh",
     "sync:local": "bash scripts/sync-local.sh",
