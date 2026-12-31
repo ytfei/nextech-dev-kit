@@ -37,8 +37,10 @@
 
 ```bash
 # 新人/新机器初始化（前提：opencode、pnpm 已装）
-pnpm init:env      # 检查依赖 → npx ctx7 setup --opencode -y → pnpm sync:local
-SKIP_CTX7=1 pnpm init:env   # 已配好 Context7 时跳过该步
+pnpm init:env      # 检查依赖 → ctx7 配置 → drawio-skill 安装/更新 → pnpm sync:local
+SKIP_CTX7=1 pnpm init:env    # 已配好 Context7 时跳过该步
+SKIP_DRAWIO=1 pnpm init:env  # 跳过 drawio-skill 安装/更新
+pnpm setup:drawio            # 单独幂等安装/更新外部 drawio-skill（浅克隆 + rsync）
 
 # 发布到本机 OpenCode（~/.config/opencode，实体副本）
 pnpm sync:local             # 复制 agents/，并把 skills/team + skills/personal 拍平复制到全局目录（交互确认替换）
@@ -48,7 +50,7 @@ pnpm sync:local -- --prune  # 额外删除全局 skills 中仓库已不存在的
 
 # 校验与发布 skills 到 OpenViking（按 team/personal 分流，跨机器/团队）
 pnpm validate         # 校验 skills/team 与 skills/personal 下全部 skill（提交前必跑）
-pnpm test             # 运行仓库脚本的本地行为测试（当前覆盖 resources 同步）
+pnpm test             # 运行仓库脚本的本地行为测试（覆盖 resources 同步与 drawio-skill 安装脚本）
 pnpm sync             # 干跑：先校验，再打印两类 skill 的目标计划，不写入
 pnpm sync:team        # 实际发布 skills/team/* 到团队共享根 viking://agent/skills
 pnpm sync:personal    # 实际发布 skills/personal/* 到个人空间 viking://user/default/skills
@@ -76,6 +78,7 @@ pnpm agent:run <agent-name> "<prompt>"   # 用 standalone 服务端到端验证�
 - `sync:resources` 的安全边界：只扫描仓库 `resources/`，逐文件映射到 `viking://resources/`；默认只新增/更新，本地删除不会自动删远端。`--prune` 仅删除 `.openviking/resource-sync-state.tsv` 记录过且本地已消失的精确 URI，不枚举清理共享根中的其他来源。资源路径不允许空白字符，避免 OpenViking URI 规范化导致状态映射漂移。
 - `sync:local` **不复制根 `AGENTS.md`**：`~/.config/opencode/AGENTS.md` 是全局协作指令（含 OpenViking 规则），覆盖它会让本仓库规则泄漏到所有项目。
 - `init:env` 调用 `npx -y ctx7@latest setup --opencode -y` 配置 Context7 MCP/规则；该命令幂等，认证（OAuth/key）由 ctx7 自行交互完成，脚本不接收、不硬编码任何 API key。
+- `init:env` 第 3 步 `scripts/setup-drawio-skill.sh` 安装外部 skill `Agents365-ai/drawio-skill`：持久浅克隆（`--depth 1 --filter=blob:none`，规避该大仓库全量克隆断流）到 `~/.cache/nextech-dev-kit/drawio-skill-src`，再 rsync `skills/drawio-skill/` 到 `~/.config/opencode/skills/drawio-skill`；已装则 `git fetch` 更新后重新同步。该 skill **不**进本仓库 Git、**不**发 OpenViking（上游 MITNC-1.0 含再分发限制），且默认 `disable-model-invocation`，需按 ID 显式加载。检测到只有 opencode 副本而无浅克隆缓存时视为手工/非托管副本，脚本不覆盖、硬失败；可用 `SKIP_DRAWIO=1` 跳过。
 - OpenViking 同步为**手动触发**，没有 pre-commit/CI 自动发布；只有稳定、经评审的 skill 才 `sync:team`/`sync:personal`。同步前先跑 `scripts/validate-skills.sh`（逐个 `ov skills validate`），任一失败即中止；实际发布用 `ov add-skill <dir> --wait -y --parent-auto-create <目标根>`，同名 skill 为更新覆盖。
 - 目标根可用环境变量覆盖：team 用 `OV_TEAM_PARENT`（默认 `viking://agent/skills`，写入需权限，失败则改发个人空间），personal 用 `OV_PERSONAL_PARENT`（默认 `viking://user/default/skills`）。
 - 也可绕过 pnpm 直接执行 `scripts/*.sh`（`sync-openviking.sh` 支持 `--apply --team|--personal|--all`），但文档与日常操作以 pnpm 入口为准。
