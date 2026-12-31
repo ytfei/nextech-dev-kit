@@ -77,10 +77,31 @@ contains "$DIAGRAM_AGENT" "validate.py"
 contains "$DIAGRAM_AGENT" "--embed-svg-images"
 ok "Diagram IR / diagramctl / validate 契约存在"
 
-# 5. 权限：主 agent 允许竞品检索与 git clone；绘图 agent 允许 python3 脚本；
-#    edit/skill 必须先用 `*` deny 收窄，再放行受控路径/技能；drawio 支持绝对路径。
-for perm in "webfetch" "websearch" "git clone *" "mkdir *"; do
-  contains "$SOURCE_AGENT" "$perm"
+# 5. 权限：source-dissector 默认放行常用命令、限制工作目录、网络/安全命令 ask；
+#    绘图 agent 允许 python3 与绝对路径 drawio；edit/skill 先 deny 再放行受控路径。
+assert_rule() {
+  local file="$1" action="$2" resource="$3" effect="$4"
+  awk -v action="$action" -v resource="$resource" -v effect="$effect" '
+    BEGIN { a=""; r=""; e=""; found=0 }
+    /^  - action:/ { if (a == action && r == resource && e == effect) found=1; a=$0; sub(/^  - action: /, "", a); r=""; e=""; next }
+    /^    resource:/ { r=$0; sub(/^    resource: /, "", r); next }
+    /^    effect:/ { e=$0; sub(/^    effect: /, "", e); next }
+    END { if (a == action && r == resource && e == effect) found=1; exit(found?0:1) }
+  ' "$file"
+}
+# 默认 shell 规则必须是 "*" allow；后续同 action 的例外才生效（last matching rule wins）。
+awk '
+  /- action: shell/ { found=1; getline r; getline e; print r "|" e; exit }
+  END { exit(found?0:1) }
+' "$SOURCE_AGENT" | grep -Fq 'resource: "*"|    effect: allow' \
+  || fail "source-dissector first shell rule must be resource '*' allow"
+assert_rule "$SOURCE_AGENT" "external_directory" '"*"' "deny"
+assert_rule "$SOURCE_AGENT" "external_directory" '"$HOME/.config/opencode/skills/opensource-source-dissector/*"' "allow"
+assert_rule "$SOURCE_AGENT" "webfetch" '"*"' "ask"
+assert_rule "$SOURCE_AGENT" "websearch" '"*"' "ask"
+for perm in "curl *" "wget *" "ssh *" "scp *" "git clone *" "git fetch *" "git pull *" "git push *" "brew *" "npm *" "pnpm *" "pip *" "uv *" "sudo *" "chmod *" "security *" "rm -rf *"; do
+  assert_rule "$SOURCE_AGENT" "shell" "\"$perm\"" "ask" \
+    || fail "source-dissector must ask for shell rule '$perm'"
 done
 contains "$DIAGRAM_AGENT" "python3 *"
 contains "$DIAGRAM_AGENT" "*/drawio *"
