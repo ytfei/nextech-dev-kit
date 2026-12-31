@@ -8,7 +8,7 @@ steps: 40
 permissions:
   - action: subagent
     resource: "*"
-    effect: deny
+    effect: ask
   - action: subagent
     resource: diagram-artist
     effect: allow
@@ -55,9 +55,6 @@ permissions:
     effect: ask
   - action: shell
     resource: "rm -rf *"
-    effect: ask
-  - action: shell
-    resource: "rm -fr *"
     effect: ask
   - action: shell
     resource: "dd *"

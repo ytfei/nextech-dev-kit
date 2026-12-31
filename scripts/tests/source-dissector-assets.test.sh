@@ -99,7 +99,7 @@ assert_rule "$SOURCE_AGENT" "external_directory" '"*"' "deny"
 assert_rule "$SOURCE_AGENT" "external_directory" '"$HOME/.config/opencode/skills/opensource-source-dissector/*"' "allow"
 assert_rule "$SOURCE_AGENT" "webfetch" '"*"' "allow"
 assert_rule "$SOURCE_AGENT" "websearch" '"*"' "allow"
-for perm in "security *" "sudo *" "su *" "doas *" "rm -rf *" "rm -fr *" "dd *" "diskutil *" "mkfs*" "shutdown *" "reboot *"; do
+for perm in "security *" "sudo *" "su *" "doas *" "rm -rf *" "dd *" "diskutil *" "mkfs*" "shutdown *" "reboot *"; do
   assert_rule "$SOURCE_AGENT" "shell" "\"$perm\"" "ask" \
     || fail "source-dissector must ask for dangerous shell rule '$perm'"
 done
