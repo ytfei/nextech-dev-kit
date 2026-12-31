@@ -16,8 +16,14 @@ fi
 fail=0
 warned=0
 ok() { printf '  ok   - %s\n' "$1"; }
-warn() { printf '  warn - %s\n' "$1"; warned=1; }
-bad() { printf '  FAIL - %s\n' "$1" >&2; fail=1; }
+warn() {
+  printf '  warn - %s\n' "$1"
+  warned=1
+}
+bad() {
+  printf '  FAIL - %s\n' "$1" >&2
+  fail=1
+}
 
 must_match() {
   local regex="$1" label="$2"
@@ -69,7 +75,7 @@ if grep -Eqi 'role="dialog"|aria-modal=' "$FILE"; then ok "包含弹窗无障碍
 if grep -Eqi '<svg' "$FILE"; then ok "包含内联 SVG（图标/图表/图示）"; else warn "未检测到内联 SVG（若使用图标/图示建议内联 SVG）"; fi
 
 # 6. 体积提示（避免 base64 大图拖慢离线打开）
-BYTES="$(wc -c < "$FILE" | tr -d ' ')"
+BYTES="$(wc -c <"$FILE" | tr -d ' ')"
 
 if [ "$fail" -eq 1 ]; then
   echo "结果：FAILED（存在硬性约束未通过）" >&2

@@ -7,7 +7,9 @@ SKILL_DIR="$ROOT/skills/team/html-report"
 SKILL="$SKILL_DIR/SKILL.md"
 SCRIPT="$SKILL_DIR/scripts/check-html-report.sh"
 
-fail() { echo "FAIL: $*" >&2; exit 1; }
+fail() {
+  echo "FAIL: $*" >&2; exit 1
+}
 ok() { printf '  ok - %s\n' "$1"; }
 contains() {
   local file="$1" needle="$2"
@@ -38,7 +40,7 @@ ok "skill frontmatter、07 规范引用、离线/打印/无障碍与 CLD 契约�
 TMPDIR_TEST="$(mktemp -d)"
 trap 'rm -rf "$TMPDIR_TEST"' EXIT
 
-cat > "$TMPDIR_TEST/good.html" <<'HTML'
+cat >"$TMPDIR_TEST/good.html" <<'HTML'
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -60,12 +62,15 @@ cat > "$TMPDIR_TEST/good.html" <<'HTML'
 </html>
 HTML
 
-bash "$SCRIPT" "$TMPDIR_TEST/good.html" >/tmp/html-report-good.log 2>&1 \
-  || { cat /tmp/html-report-good.log >&2; fail "合规离线 HTML 应通过检查"; }
+bash "$SCRIPT" "$TMPDIR_TEST/good.html" >/tmp/html-report-good.log 2>&1 ||
+  {
+    cat /tmp/html-report-good.log >&2
+    fail "合规离线 HTML 应通过检查"
+  }
 grep -Fq "PASSED" /tmp/html-report-good.log || fail "合规 HTML 未输出 PASSED"
 ok "合规单文件离线 HTML 通过"
 
-cat > "$TMPDIR_TEST/bad.html" <<'HTML'
+cat >"$TMPDIR_TEST/bad.html" <<'HTML'
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
