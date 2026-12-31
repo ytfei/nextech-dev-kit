@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# 将仓库内的 agents/ 与 skills/ 以实体副本发布到本机 OpenCode 全局目录：
+# 将仓库内的 agents/、commands/ 与 skills/ 以实体副本发布到本机 OpenCode 全局目录：
 #   ~/.config/opencode/agents
+#   ~/.config/opencode/commands
 #   ~/.config/opencode/skills
 #
 # 设计约束：
 # - 只发布本仓库内容；全局 skills 下可能存在非本仓库条目（如 browseros-neo），默认绝不删除。
+# - commands 逐文件发布，保留用户自定义命令；同内容跳过，变更前备份到
+#   ~/.cache/nextech-dev-kit/backup/<时间戳>/。
 # - 目标若是指向本仓库的软链或已有目录/文件，先整体备份到
 #   ~/.cache/nextech-dev-kit/backup/<时间戳>/ 再替换为实体副本。
 # - 不触碰 ~/.config/opencode/AGENTS.md（那是全局协作指令，不是本仓库文件）。
@@ -20,6 +23,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OC_DIR="${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}"
 AGENTS_DST="$OC_DIR/agents"
+COMMANDS_DST="$OC_DIR/commands"
 SKILLS_DST="$OC_DIR/skills"
 BACKUP_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/nextech-dev-kit/backup"
 
@@ -129,6 +133,42 @@ if [ -d "$ROOT/agents" ]; then
   fi
 else
   log "  跳过：仓库无 agents/ 目录"
+fi
+
+log "==> 发布 commands -> $COMMANDS_DST"
+if [ -d "$ROOT/commands" ]; then
+  [ "$DRY_RUN" -eq 1 ] || mkdir -p "$COMMANDS_DST"
+  published=0
+  while IFS= read -r src; do
+    [ -n "$src" ] || continue
+    rel="${src#"$ROOT/commands"/}"
+    dst="$COMMANDS_DST/$rel"
+    if [ -f "$dst" ] && [ ! -L "$dst" ] && cmp -s "$src" "$dst"; then
+      echo "  内容未变化，跳过 $dst"
+      continue
+    fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+      if [ -e "$dst" ] || [ -L "$dst" ]; then
+        echo "  [dry-run] 将备份并更新 $dst"
+      else
+        echo "  [dry-run] 新增 $dst"
+      fi
+      continue
+    fi
+    if [ -e "$dst" ] || [ -L "$dst" ]; then
+      mkdir -p "$(dirname "$BACKUP_DIR/commands/$rel")"
+      mv "$dst" "$BACKUP_DIR/commands/$rel"
+      echo "  已备份 $dst -> $BACKUP_DIR/commands/$rel"
+    fi
+    mkdir -p "$(dirname "$dst")"
+    rsync_ok -a --itemize-changes "$src" "$dst"
+    published=$((published + 1))
+  done < <(find "$ROOT/commands" -type f ! -name '.DS_Store' | sort)
+  if [ "$DRY_RUN" -ne 1 ]; then
+    log "  commands 已更新（更新 $published 个文件）"
+  fi
+else
+  log "  跳过：仓库无 commands/ 目录"
 fi
 
 log "==> 发布 skills（team + personal 拍平到同一目录）-> $SKILLS_DST"
