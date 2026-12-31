@@ -77,20 +77,34 @@ contains "$DIAGRAM_AGENT" "validate.py"
 contains "$DIAGRAM_AGENT" "--embed-svg-images"
 ok "Diagram IR / diagramctl / validate 契约存在"
 
-# 5. 权限：主 agent 允许竞品检索与 git clone；绘图 agent 允许 python3 脚本。
+# 5. 权限：主 agent 允许竞品检索与 git clone；绘图 agent 允许 python3 脚本；
+#    edit/skill 必须先用 `*` deny 收窄，再放行受控路径/技能；drawio 支持绝对路径。
 for perm in "webfetch" "websearch" "git clone *" "mkdir *"; do
   contains "$SOURCE_AGENT" "$perm"
 done
 contains "$DIAGRAM_AGENT" "python3 *"
-ok "agent 权限支持检索、克隆与 drawio-skill 脚本"
+contains "$DIAGRAM_AGENT" "*/drawio *"
+for f in "$SOURCE_AGENT" "$DIAGRAM_AGENT"; do
+  awk '/- action: edit/{n++} n==1 && /resource: "\*"/{star=1} n==1 && /effect: deny/{deny=1} END{exit (star&&deny)?0:1}' "$f" \
+    || fail "${f#"$ROOT"/} must deny edit '*' before allowing output paths"
+done
+awk '/- action: skill/{n++} n==1 && /resource: "\*"/{star=1} n==1 && /effect: deny/{deny=1} END{exit (star&&deny)?0:1}' "$SOURCE_AGENT" \
+  || fail "source-dissector must deny skill '*' before allowing its skill"
+ok "agent 权限收窄 edit/skill、支持检索克隆与绝对路径 drawio"
 
-# 6. 证据与推断标注要求、输出路径约定。
+# 6. 证据与推断标注要求、输出路径约定、HTML 图源链接路径。
 contains "$FRAMEWORK" "来源"
 contains "$FRAMEWORK" "推断"
 contains "$SOURCE_AGENT" "dissection-output"
 contains "$SOURCE_AGENT" "目标仓库"
 contains "$COMMAND" "agent: source-dissector"
 contains "$COMMAND" '$ARGUMENTS'
-ok "证据标注、输出路径与命令 frontmatter 契约存在"
+contains "$SKILL" "./diagrams/<diagram-id>.drawio"
+contains "$SOURCE_AGENT" "./diagrams/<diagram-id>.drawio"
+if grep -Fq './<diagram-id>.drawio' "$SKILL" || grep -Fq './<diagram-id>.drawio' "$SOURCE_AGENT"; then
+  fail "diagram-source link must point to ./diagrams/<diagram-id>.drawio"
+fi
+contains "$TEMPLATE" "diagrams/"
+ok "证据标注、输出路径、图源链接与命令 frontmatter 契约存在"
 
 echo "source-dissector assets tests passed"

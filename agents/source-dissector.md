@@ -13,6 +13,9 @@ permissions:
     resource: diagram-artist
     effect: allow
   - action: skill
+    resource: "*"
+    effect: deny
+  - action: skill
     resource: opensource-source-dissector
     effect: allow
   - action: webfetch
@@ -21,6 +24,9 @@ permissions:
   - action: websearch
     resource: "*"
     effect: allow
+  - action: edit
+    resource: "*"
+    effect: deny
   - action: edit
     resource: "dissection-output/**"
     effect: allow
@@ -44,9 +50,6 @@ permissions:
     effect: allow
   - action: shell
     resource: "mkdir *"
-    effect: allow
-  - action: shell
-    resource: "python3 *"
     effect: allow
 ---
 
@@ -108,6 +111,6 @@ You are an Open-Source Source Dissector Agent. Your job is to systematically ana
 ### Phase 4: Assemble Self-Contained HTML Report
 1. Clone the layout from `assets/report-template.html`.
 2. Replace every metadata placeholder: `{{PROJECT_NAME}}`, `{{PROJECT_ONE_LINER}}`, `{{PRIMARY_LANGUAGE}}`, `{{PROJECT_VERSION}}`, `{{LICENSE}}`, `{{REPO_URL}}`, `{{ANALYSIS_DATE}}`; replace `{{SECTION_1_CONTENT}}` … `{{SECTION_12_CONTENT}}` with the generated sections.
-3. Replace every `<!-- DIAGRAM: <diagram-id> -->` with a `.diagram-box` containing `.diagram-title`, the raw inline `<svg>...</svg>`, and a `.diagram-source` link to `./<diagram-id>.drawio`. If SVG export was unavailable, use `.diagram-fallback` with a note and link to the `.drawio` file.
+3. Replace every `<!-- DIAGRAM: <diagram-id> -->` with a `.diagram-box` containing `.diagram-title`, the raw inline `<svg>...</svg>`, and a `.diagram-source` link to `./diagrams/<diagram-id>.drawio`. If SVG export was unavailable, use `.diagram-fallback` with a note and link to `./diagrams/<diagram-id>.drawio`.
 4. Write the final report to `dissection-output/<project-slug>/<project-slug>-source-dissection.html`.
 5. Verify no `{{...}}` placeholders or `<!-- DIAGRAM: ... -->` comments remain, the HTML has no external CDN/script references, and all required diagram files exist; then present a concise executive summary and the output file path to the user.

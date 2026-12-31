@@ -8,12 +8,13 @@
 #      配置 Context7 MCP 与规则；已配置时幂等跳过；认证由 ctx7 自行交互（OAuth/key）
 #   3. 安装/更新外部 skill drawio-skill，并用 Homebrew 幂等安装必需依赖
 #      graphviz 与 draw.io（浅克隆上游 + rsync；任一失败硬中止）
-#   4. 执行 pnpm sync:local -- --yes，把仓库 agents/skills 复制到 ~/.config/opencode
+#   4. 执行 pnpm sync:local -- --yes，把仓库 agents/commands/skills 复制到 ~/.config/opencode
 #
 # 用法：pnpm init:env
 # 可选环境变量：
 #   SKIP_CTX7=1    跳过 Context7 配置
-#   SKIP_DRAWIO=1  跳过 drawio-skill 安装/更新
+#   SKIP_DRAWIO=1  跳过 drawio-skill 安装/更新及 brew 依赖（graphviz/draw.io）
+#   BREW_BIN       Homebrew 可执行文件（默认 brew）
 #   OPENCODE_CONFIG_DIR  覆盖 OpenCode 配置目录（默认 ~/.config/opencode）
 
 set -euo pipefail
@@ -22,6 +23,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 OC_DIR="${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}"
+BREW="${BREW_BIN:-brew}"
 fail=0
 
 check() {
@@ -42,7 +44,11 @@ check pnpm
 check opencode
 check git
 check rsync
-check brew
+if [ "${SKIP_DRAWIO:-0}" = "1" ]; then
+  check "$BREW" optional
+else
+  check "$BREW"
+fi
 check ov optional
 
 if [ "$fail" -ne 0 ]; then

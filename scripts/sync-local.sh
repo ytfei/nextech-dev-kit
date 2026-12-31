@@ -114,13 +114,12 @@ require_cmd() {
   command -v "$1" >/dev/null 2>&1 || { echo "错误：缺少命令 $1" >&2; exit 127; }
 }
 require_cmd rsync
-mkdir -p "$OC_DIR"
+[ "$DRY_RUN" -eq 1 ] || mkdir -p "$OC_DIR"
 
 log "==> 发布 agents -> $AGENTS_DST"
 if [ -d "$ROOT/agents" ]; then
   replace_target "$AGENTS_DST" "$ROOT/agents"
   if [ "$DRY_RUN" -eq 1 ]; then
-    mkdir -p "$AGENTS_DST" 2>/dev/null || true
     rsync -a --dry-run --itemize-changes \
       --exclude '.DS_Store' --exclude '__pycache__/' --exclude '.git/' \
       "$ROOT/agents/" "$AGENTS_DST/" || true
@@ -173,7 +172,7 @@ fi
 
 log "==> 发布 skills（team + personal 拍平到同一目录）-> $SKILLS_DST"
 if [ -d "$ROOT/skills" ]; then
-  mkdir -p "$SKILLS_DST"
+  [ "$DRY_RUN" -eq 1 ] || mkdir -p "$SKILLS_DST"
   shopt -s nullglob
 
   # 收集仓库内全部 skill（跨 team/personal）为 "name=category" 行，并做同名冲突检查。

@@ -88,7 +88,7 @@ When the `diagram-artist` subagent is available, delegate generation/export to i
 
 1. Clone the structure of `assets/report-template.html`.
 2. Replace every placeholder token: `{{PROJECT_NAME}}`, `{{PROJECT_ONE_LINER}}`, `{{PRIMARY_LANGUAGE}}`, `{{PROJECT_VERSION}}`, `{{LICENSE}}`, `{{REPO_URL}}`, `{{ANALYSIS_DATE}}`, and `{{SECTION_1_CONTENT}}` … `{{SECTION_12_CONTENT}}`.
-3. Replace every `<!-- DIAGRAM: <diagram-id> -->` with a `.diagram-box` containing the raw inline `<svg>...</svg>` (prefixed by `.diagram-title` and followed by `.diagram-source` linking to `./<diagram-id>.drawio`). If SVG export failed, embed a `.diagram-fallback` note linking to the `.drawio` file.
+3. Replace every `<!-- DIAGRAM: <diagram-id> -->` with a `.diagram-box` containing the raw inline `<svg>...</svg>` (prefixed by `.diagram-title` and followed by `.diagram-source` linking to `./diagrams/<diagram-id>.drawio`). If SVG export failed, embed a `.diagram-fallback` note linking to `./diagrams/<diagram-id>.drawio`.
 4. Match the report prose language to the user's prompt language (default Chinese when asked in Chinese), keeping code symbols, filenames, and CLI commands verbatim.
 5. Save as `dissection-output/<project-slug>/<project-slug>-source-dissection.html`; if file creation is unavailable, output the complete HTML in one code block.
 6. In chat, provide a concise executive summary (positioning, core architecture insight, key differentiator, output path) without repeating the full HTML body.

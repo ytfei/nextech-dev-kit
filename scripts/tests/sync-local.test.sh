@@ -21,8 +21,10 @@ assert_contains() {
 
 echo "==> sync-local.sh commands 发布测试"
 
-# 1. 干跑不写入 commands。
-OPENCODE_CONFIG_DIR="$OC_DIR" bash "$SYNC_SCRIPT" --dry-run > "$TEST_ROOT/dry-run.out"
+# 1. 干跑不写入、不创建任何目录（全新配置目录应保持不存在）。
+DRY_OC="$TEST_ROOT/dry-opencode"
+OPENCODE_CONFIG_DIR="$DRY_OC" bash "$SYNC_SCRIPT" --dry-run > "$TEST_ROOT/dry-run.out"
+[ ! -e "$DRY_OC" ] || fail "dry-run 不应创建 OPENCODE_CONFIG_DIR 或其子目录"
 [ ! -e "$OC_DIR/commands/dissect.md" ] || fail "dry-run 不应写入 commands/dissect.md"
 assert_contains "$TEST_ROOT/dry-run.out" "dry-run"
 
@@ -42,7 +44,7 @@ cmp -s <(printf '# user custom command\n') "$OC_DIR/commands/custom.md" \
 
 # 3. 重复执行幂等：内容未变化时跳过。
 OPENCODE_CONFIG_DIR="$OC_DIR" bash "$SYNC_SCRIPT" --yes > "$TEST_ROOT/apply2.out"
-assert_contains "$TEST_ROOT/apply2.out" "内容未变化"
+assert_contains "$TEST_ROOT/apply2.out" "内容未变化，跳过 $OC_DIR/commands/dissect.md"
 
 echo "  ok - dry-run / 发布 / 保留用户命令 / 幂等"
 echo "sync-local tests passed"

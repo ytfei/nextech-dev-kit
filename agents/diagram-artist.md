@@ -16,6 +16,9 @@ permissions:
     resource: "*"
     effect: deny
   - action: edit
+    resource: "*"
+    effect: deny
+  - action: edit
     resource: "dissection-output/**/diagrams/**"
     effect: allow
   - action: shell
@@ -23,6 +26,12 @@ permissions:
     effect: deny
   - action: shell
     resource: "/Applications/draw.io.app/Contents/MacOS/draw.io *"
+    effect: allow
+  - action: shell
+    resource: "*/drawio *"
+    effect: allow
+  - action: shell
+    resource: "*/draw.io *"
     effect: allow
   - action: shell
     resource: "drawio *"
