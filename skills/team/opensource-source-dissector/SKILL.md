@@ -1,5 +1,6 @@
 ---
 name: opensource-source-dissector
+disable-model-invocation: true
 description: Systematically dissect and analyze open-source projects from source code and produce a self-contained HTML architecture report with Draw.io diagrams rendered as inline SVG. Use when asked to dissect an open-source repo, analyze source code, build a systematic understanding of a project (goals, scenarios, competitors, glossary, architecture, boundaries, tech stack, core flows, data models, supporting modules, quickstart, best practices, popular use cases), or generate a visual HTML technical deep-dive report for a GitHub repository or local codebase.
 ---
 
