@@ -2,7 +2,7 @@
 
 > 适用范围：NexTech 团队跨项目通用工程规范。项目级 `AGENTS.md`、仓库可执行配置和用户当次明确要求优先于本目录的默认规范。
 >
-> 最近核对：2026-12-30
+> 最近核对：2026-12-31
 
 ## 规范导航
 
@@ -14,6 +14,7 @@
 | [04-microservice-and-async.md](./04-microservice-and-async.md) | 超时重试、幂等、MQ/Celery、契约兼容 | 跨服务调用、异步任务、Webhook 与消费者 | 现行规范 |
 | [05-security-and-logging.md](./05-security-and-logging.md) | 鉴权、越权、注入、密钥、结构化日志 | 所有对外接口、生产服务和日志处理 | 现行规范 |
 | [06-git-ci-and-release.md](./06-git-ci-and-release.md) | 分支/Commit、提交前 format/lint 门禁与 pre-commit、分级 PR 门禁、CI、迁移与发布回滚 | 所有代码仓库；个人工具按分级策略裁剪 | 现行规范 |
+| [07-html-report-style.md](./07-html-report-style.md) | 深海军蓝 + 琥珀金 HTML 报告视觉规范：tokens、布局、组件、交互、交互式 CLD 因果图与参数推演、响应式、打印与离线自包含 | 内部/客户交付的单文件离线 HTML 报告、白皮书、手册、产研认知文档与系统动力学/战略推演报告 | 现行规范 |
 
 ## 评估与调研材料
 
@@ -30,6 +31,7 @@
 | Chrome 扩展 / 本地制品工具 | `03`、`05`、`06` | 类型检查、单元/回归测试、构建、ZIP/SHA-256 制品校验 |
 | Python/Rust + SQLite 本地工具 | `01`、`03`、`05`、`06` | pytest/cargo test、只读或非破坏集成测试、敏感文件权限检查 |
 | Prompt/评测与契约项目 | `01`、`04`、`05`、`06` | 离线测试、schema/契约 drift check、评测 gate、报告留存 |
+| 单文件 HTML 报告/白皮书/手册/CLD 推演 | `07`、`05`、`06` | 断网打开无外部依赖、交互与打印验收、图表键盘/摘要降级、敏感数据与转义检查 |
 
 ## 使用原则
 
