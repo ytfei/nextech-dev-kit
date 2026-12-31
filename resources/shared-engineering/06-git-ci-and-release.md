@@ -11,13 +11,49 @@
 - 提交按关注点拆分：业务代码、测试、文档、依赖锁文件和格式化变更尽量独立成提交；不要把真实凭据、HAR、客户数据、构建产物或 `.env` 带入提交。
 - 本地提交后是否 push、部署或执行生产迁移，必须以用户当次明确授权为准；自动化流程不得替代生产发布确认。
 
+### 1.1 提交前 format / lint 门禁（所有代码类型）
+
+任何 `git commit` 前，必须对本次变更涉及的全部代码类型执行 format 与 lint。人工提交由 Git pre-commit hook 拦截；AI/Agent 代为提交时也必须先执行同一套检查，不得只凭提示词跳过。项目已有配置和聚合脚本优先于本文默认值。
+
+**缺省工具矩阵**
+
+| 文件类型 | format | lint / 静态检查 | 项目配置与说明 |
+|---|---|---|---|
+| Python | `ruff format` | `ruff check --fix` 后再 `ruff check`；mypy / pyright 按项目配置执行 | 优先 `uv run` 或项目 venv；配置来自 `pyproject.toml` / `ruff.toml` |
+| TS / JS / TSX / JSX | Prettier `--write` | ESLint（或项目 `next lint`）；`tsc --noEmit` / `astro check` 按项目配置 | 现有 Next/Astro/Worker 项目默认 ESLint + Prettier；已采用 Biome 的项目沿用 Biome |
+| SQL（`.sql`） | `sqlfluff fix`（postgres dialect） | `sqlfluff lint` | Alembic 迁移等 Python 文件仍由 Ruff 处理 |
+| Shell | `shfmt -w` | `shellcheck`，必要时加 `bash -n` | 兼容 macOS Bash 3.2；使用项目既定缩进 |
+| Rust | `cargo fmt` | `cargo clippy --all-targets` | 需按项目配置处理既有告警基线 |
+| YAML / JSON / TOML / Markdown | Prettier（项目已配置时）；基础 hooks 处理空白与换行 | `check-yaml` / `check-json` / `check-toml`；可选 `markdownlint` | 不要格式化锁文件、生成物或第三方目录 |
+| Dockerfile / HCL 等 | `hadolint` / `terraform fmt` 等（文件存在时） | 对应 linter | 按项目实际技术栈启用 |
+
+**提交前通用检查**
+
+- `git diff --check` 无空白错误；无冲突标记；不提交大文件、锁文件漂移或密钥。
+- `gitleaks`（或项目等价的密钥扫描）检查 staged 变更；真实密钥、Token、Cookie、客户数据一律阻断提交。
+- 项目已有的 `pre-commit`、`pnpm lint`、`make lint`、`uv run ruff` 等聚合入口优先使用；项目无对应入口时按上表补齐。
+- 团队推荐用 `pre-commit`（跨语言、只处理 staged 文件）承载 Git hook；Node-only 仓库可使用 `husky + lint-staged`，`lefthook` 作为可选替代。模板见 `templates/pre-commit/pre-commit-config.yaml`，复制到项目根目录 `.pre-commit-config.yaml` 后运行 `pre-commit install`。各语言最小配置片段见 `templates/lint/README.md`。
+- 版本必须固定（模板中的 `rev`、项目 devDependencies 或锁文件）；不要依赖未固定版本的全局最新工具。
+
+**执行流程**
+
+1. **检测**：查看 `git status` 与 `git diff --cached --name-only`（以及未暂存变更），识别代码类型与项目已有配置/脚本。
+2. **范围**：默认只检查本次变更/staged 文件，避免历史债务阻塞；CI 在 PR/主干阶段运行同一套命令的全仓检查。不要顺手格式化或重新暂存本次范围外的文件。
+3. **format**：对本次范围内文件执行自动格式化，只重新暂存这些文件；不改动未暂存的其他用户改动。
+4. **lint**：执行 lint（必要时先安全自动修复再复跑）；剩余 lint 错误必须解决或阻断提交。
+5. **缺失配置**：变更涉及某类型但项目无 lint 配置时，Agent 应按 `templates/lint/README.md` 补最小配置并执行；若用户明确拒绝修改配置，必须在报告中标明“未覆盖类型”，不得声称全部通过。
+6. **结果汇报**：列出「文件类型 → 工具 → 命令 → 结果（pass / fixed / fail / skipped + 原因）」；任何必需检查失败时不提交。
+7. **禁用绕过**：不得用 `git commit --no-verify` 跳过检查；仅在用户明确要求且记录原因时允许例外。
+
+> 对存量项目采用“新增/改动文件必须过 + 历史基线逐步清理”，不要求一次提交修复全部历史 lint 债务。Agent 侧的通用操作流程见团队 skill `commit-quality-gate` 与命令 `/precommit`。
+
 ## 2. PR 分级门禁（Definition of Done）
 
 ### 2.1 最小门禁：所有项目
 
 提交或合并前至少满足：
 
-1. `git diff --check` 无空白错误，无冲突标记；
+1. 按 §1.1 对本次变更涉及的全部代码类型完成 format / lint，且 `git diff --check` 无空白错误、无冲突标记；
 2. 已运行项目现有的 typecheck/build/test 命令，并阅读真实输出；
 3. 未提交密钥、Token、真实密码、Cookie、HAR、客户数据或临时签名 URL；
 4. 涉及配置变更时同步更新 `.env.example` 或配置说明，只放占位值；

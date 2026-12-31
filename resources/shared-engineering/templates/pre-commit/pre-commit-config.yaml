@@ -1,0 +1,80 @@
+# NexTech 通用 pre-commit 模板
+# 复制到目标仓库根目录并命名为 .pre-commit-config.yaml；按项目实际技术栈删减/调整。
+# 安装：pre-commit install；首次可在目标仓库运行 pre-commit run --files <本次变更文件>。
+# 所有远程 hook 的 rev 必须固定为可复现的 tag/commit；升级时单独提交。
+
+default_stages: [pre-commit]
+default_install_hook_types: [pre-commit]
+
+repos:
+  # ---- 通用文件卫生与格式安全 ----
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+
+  # ---- Python：Ruff format + lint ----
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-format
+      - id: ruff-check
+        args: [--fix]
+
+  # ---- 密钥扫描（需系统安装 gitleaks：brew install gitleaks）----
+  - repo: local
+    hooks:
+      - id: gitleaks-system
+        name: gitleaks (staged secrets)
+        entry: gitleaks git --pre-commit --redact --staged --no-banner
+        language: system
+        pass_filenames: false
+
+  # ---- TypeScript / JavaScript：Prettier + ESLint（项目已配置时启用；未配置请删除）----
+  - repo: local
+    hooks:
+      - id: prettier
+        name: Prettier (project)
+        entry: pnpm exec prettier --write
+        language: system
+        files: '\.(ts|tsx|js|jsx|mjs|cjs|json|jsonc|css|scss|md|mdx|ya?ml)$'
+      - id: eslint
+        name: ESLint (project)
+        entry: pnpm exec eslint --fix
+        language: system
+        files: '\.(ts|tsx|js|jsx|mjs|cjs)$'
+
+  # ---- Shell：shfmt + ShellCheck（需系统安装：brew install shfmt shellcheck）----
+  - repo: local
+    hooks:
+      - id: shfmt
+        name: shfmt
+        entry: shfmt -w
+        language: system
+        types: [shell]
+      - id: shellcheck
+        name: ShellCheck
+        entry: shellcheck
+        language: system
+        types: [shell]
+
+  # ---- SQL：sqlfluff（仅 .sql 文件；需项目安装/可用 sqlfluff）----
+  - repo: local
+    hooks:
+      - id: sqlfluff-fix
+        name: sqlfluff fix (postgres)
+        entry: sqlfluff fix --dialect postgres
+        language: system
+        files: '\.sql$'
+      - id: sqlfluff-lint
+        name: sqlfluff lint (postgres)
+        entry: sqlfluff lint --dialect postgres
+        language: system
+        files: '\.sql$'

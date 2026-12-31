@@ -13,7 +13,7 @@
 | [03-fullstack-conventions.md](./03-fullstack-conventions.md) | Python/FastAPI、Next.js/AntD、Astro、Cloudflare/FaaS 等栈约定 | NexTech 真实主栈；文末外部栈仅作参考 | 现行规范 |
 | [04-microservice-and-async.md](./04-microservice-and-async.md) | 超时重试、幂等、MQ/Celery、契约兼容 | 跨服务调用、异步任务、Webhook 与消费者 | 现行规范 |
 | [05-security-and-logging.md](./05-security-and-logging.md) | 鉴权、越权、注入、密钥、结构化日志 | 所有对外接口、生产服务和日志处理 | 现行规范 |
-| [06-git-ci-and-release.md](./06-git-ci-and-release.md) | 分支/Commit、分级 PR 门禁、CI、迁移与发布回滚 | 所有代码仓库；个人工具按分级策略裁剪 | 现行规范 |
+| [06-git-ci-and-release.md](./06-git-ci-and-release.md) | 分支/Commit、提交前 format/lint 门禁与 pre-commit、分级 PR 门禁、CI、迁移与发布回滚 | 所有代码仓库；个人工具按分级策略裁剪 | 现行规范 |
 
 ## 评估与调研材料
 
@@ -36,4 +36,4 @@
 1. **现场依据优先**：修改具体项目前先读该项目的 `AGENTS.md`、`pyproject.toml`、`package.json`、workflow 和部署脚本；共享规范提供默认基线，不覆盖项目明确约定。
 2. **存量项目渐进对齐**：lint、类型严格度、覆盖率和 PR 门禁可采用基线/棘轮/增量清理策略，不要求一次性修复全部历史问题。
 3. **安全红线不裁剪**：密钥不入库、真实凭据不入日志/报告、SQL 参数化、鉴权与水平越权检查、生产发布回滚路径属于强制项。
-4. **模板与规范分离**：可复制的 workflow、配置、PR 模板和 runbook 后续放入 `resources/engineering/`；本目录只保留跨项目长期规范与索引。
+4. **模板与规范分离**：可复制的 workflow、配置、PR 模板和 runbook 放入 `resources/shared-engineering/templates/`；本目录规范正文只保留跨项目长期规范与索引。提交前检查模板见 `templates/pre-commit/` 与 `templates/lint/README.md`。

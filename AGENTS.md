@@ -23,6 +23,7 @@
 - 本机全局生效方式是**复制发布**（不是软链）：`pnpm sync:local` 把 `agents/` 整体 rsync 到 `~/.config/opencode/agents`、`commands/` 逐文件发布到 `~/.config/opencode/commands/`（保留用户自定义命令）、把 `skills/team/*` 与 `skills/personal/*` **拍平合并**逐项复制到 `~/.config/opencode/skills/<name>`（不区分来源类别）；仓库改动后需重新 `pnpm sync:local`，并在 TUI `/reload`。早期曾用目录软链，已被 sync 脚本备份后替换为实体目录。团队成员 clone 后跑 `pnpm init:env` 完成同样的初始化。
 - Markdown frontmatter 走 V2 schema：必填 `description`、`mode`（`primary` / `subagent` / `all`），`model` 用 `provider/model`；`permissions` 是 V2 有序数组，action 用 `read`/`edit`/`shell`/`webfetch`/`subagent` 等新名（旧 `write`/`bash`/`task` 已改名）。
 - 排障先看日志 `~/.local/share/opencode/log/opencode.log`，搜 `agent file skipped`；frontmatter 不合法时文件会被**静默跳过**（只留 WARN）。改完 agent 定义后，已运行的 TUI 会话需 `/reload` 或重启才能在 agent 选择器/子代理列表看到；命令行验证用 `pnpm agent:run <name> "..."`（等价 `opencode --standalone run --agent <name> "..."`，参数直接追加）。
+- 提交前质量门禁：规范见 `resources/shared-engineering/06-git-ci-and-release.md` §1.1，操作流程见团队 skill `commit-quality-gate` 与命令 `/precommit`；`/precommit` 随 `commands/` 发布。`pnpm init:env` 通过 `scripts/setup-global-rule.sh` 把简短全局规则写入 `$OPENCODE_CONFIG_DIR/AGENTS.md` 标记块（只维护标记块，保留其他内容）；模板位于 `resources/shared-engineering/templates/{pre-commit,lint,global}/`。
 
 ## Skill 编写硬规则
 

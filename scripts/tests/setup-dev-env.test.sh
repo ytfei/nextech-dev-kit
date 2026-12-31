@@ -25,7 +25,9 @@ set -e
 [ "$skip_rc" -eq 0 ] || { cat "$TEST_ROOT/skip.out" >&2; fail "SKIP_DRAWIO=1 不应被 brew 检查阻断（rc=$skip_rc）"; }
 assert_contains "$TEST_ROOT/skip.out" "跳过 drawio-skill"
 assert_contains "$TEST_ROOT/skip.out" "未安装（可选"
+assert_contains "$TEST_ROOT/skip.out" "[5/5]"
 [ -f "$TEST_ROOT/oc-skip/commands/dissect.md" ] || fail "SKIP_DRAWIO=1 仍应发布 commands"
+assert_contains "$TEST_ROOT/oc-skip/AGENTS.md" "commit-quality-gate"
 
 # 2. 未跳过 drawio 时，brew 缺失必须作为必需依赖硬失败。
 set +e
