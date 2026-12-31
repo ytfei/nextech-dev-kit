@@ -34,6 +34,11 @@ cmp -s "$REPO_ROOT/commands/dissect.md" "$OC_DIR/commands/dissect.md" \
 [ -f "$OC_DIR/commands/custom.md" ] || fail "用户自定义命令被删除"
 cmp -s <(printf '# user custom command\n') "$OC_DIR/commands/custom.md" \
   || fail "用户自定义命令被改写"
+# skill 必须平铺到 skills/<name>/，不能嵌套成 skills/<name>/<name>/。
+[ -f "$OC_DIR/skills/opensource-source-dissector/SKILL.md" ] \
+  || fail "skill 未平铺发布到 skills/opensource-source-dissector/SKILL.md"
+[ ! -e "$OC_DIR/skills/opensource-source-dissector/opensource-source-dissector" ] \
+  || fail "skill 被错误嵌套为 skills/<name>/<name>/"
 
 # 3. 重复执行幂等：内容未变化时跳过。
 OPENCODE_CONFIG_DIR="$OC_DIR" bash "$SYNC_SCRIPT" --yes > "$TEST_ROOT/apply2.out"

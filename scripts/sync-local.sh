@@ -73,7 +73,7 @@ content_same() {
   local out
   out="$(rsync -anc --delete \
     --exclude '.DS_Store' --exclude '__pycache__/' --exclude '.git/' \
-    "$src" "$dst/" 2>/dev/null)"
+    "$src/" "$dst/" 2>/dev/null)"
   [ -z "$out" ]
 }
 
@@ -210,12 +210,12 @@ if [ -d "$ROOT/skills" ]; then
       echo "  [dry-run] rsync [$category] $src -> $dst"
       rsync -a --dry-run --itemize-changes \
         --exclude '.DS_Store' --exclude '__pycache__/' --exclude '.git/' \
-        "$src" "$dst/" || true
+        "$src/" "$dst/" || true
     else
       mkdir -p "$dst"
       rsync_ok -a --delete --itemize-changes \
         --exclude '.DS_Store' --exclude '__pycache__/' --exclude '.git/' \
-        "$src" "$dst/"
+        "$src/" "$dst/"
       log "  skill 已更新：${name}（${category}）"
     fi
   done <<< "$skill_entries"
