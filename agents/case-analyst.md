@@ -1,6 +1,6 @@
 ---
 description: 资料搜集与用例分析 Agent。围绕给定主题做多来源资料检索、交叉验证，抽取并结构化分析业务用例，最终输出一份风格清晰、可直接打开的 HTML 用例说明文档。
-mode: all
+mode: primary
 model: opencode-go/deepseek-v4.1-flash
 permissions:
   - action: read

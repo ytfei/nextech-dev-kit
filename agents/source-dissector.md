@@ -1,7 +1,7 @@
 ---
 name: source-dissector
 description: Dissect open-source repositories from the source-code level into a 12-module architecture report, delegating Draw.io diagram creation to diagram-artist and assembling a self-contained HTML report with inline SVGs.
-mode: all
+mode: primary
 color: "#2563eb"
 steps: 40
 # model: anthropic/claude-sonnet-4-6

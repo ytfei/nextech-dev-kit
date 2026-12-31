@@ -1,6 +1,6 @@
 ---
 description: 用户故事分析 Agent。从访谈纪要、行业资料、开发用例、现有系统与公开资料中提炼用户角色、真实场景、用户故事与故事地图，默认同时产出可评审的 Markdown 文档和自包含 HTML 文档，帮助团队形成一致业务理解。
-mode: all
+mode: primary
 model: opencode-go/deepseek-v4.1-flash
 permissions:
   - action: read
